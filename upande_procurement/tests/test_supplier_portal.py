@@ -9,16 +9,33 @@ run on a client site before the portal is enabled:
     bench --site <site> run-tests --app upande_procurement --skip-before-tests
 """
 
+import base64
 import json
 
 import frappe
 from frappe.tests import IntegrationTestCase
 from frappe.utils import add_days, nowdate
 
-from upande_procurement.supplier_portal import api, quotation, status
+from upande_procurement.supplier_portal import (
+	access,
+	api,
+	attachments,
+	documents,
+	printing,
+	quotation,
+	status,
+)
 from upande_procurement.supplier_portal.access import has_app_permission
+from upande_procurement.supplier_portal.links import document_chain
 from upande_procurement.supplier_portal.renderer import portal_page_for
-from upande_procurement.supplier_portal.utils import CLOSED_FIELD, RESPONSE_DOCTYPE
+from upande_procurement.supplier_portal.utils import (
+	CLOSED_FIELD,
+	MAX_START,
+	RESPONSE_DOCTYPE,
+	is_portal_supplier,
+	page_start,
+	portal_suppliers,
+)
 
 PREFIX = "_UP Portal Test"
 
@@ -134,7 +151,6 @@ class TestSupplierPortal(IntegrationTestCase):
 			"currency": header.get("currency", self.company_currency),
 			"conversion_rate": header.get("conversion_rate", 1),
 			"quotation_number": header.get("quotation_number", "T-001"),
-			"terms": header.get("terms", "Delivery in 3 days"),
 			"items": [
 				{"name": row.name, "qty": qty, "rate": rate}
 				for row, (qty, rate) in zip(rfq.items, rows, strict=True)
@@ -177,6 +193,20 @@ class TestSupplierPortal(IntegrationTestCase):
 			frappe.PermissionError, quotation.native_create_supplier_quotation, json.dumps(self.body())
 		)
 
+	def test_order_and_invoice_routes_use_portal_pages(self):
+		frappe.set_user(self.user)
+		self.assertEqual(portal_page_for("Purchase Order"), "supplier_portal/orders")
+		self.assertEqual(portal_page_for("Purchase Invoice"), "supplier_portal/invoices")
+		frappe.form_dict.doctype = "Purchase Order"
+		self.assertEqual(portal_page_for("order"), "supplier_portal/order")
+		frappe.form_dict.doctype = "Purchase Invoice"
+		self.assertEqual(portal_page_for("order"), "supplier_portal/invoice")
+		frappe.form_dict.doctype = "Sales Order"
+		self.assertIsNone(portal_page_for("order"))
+		frappe.form_dict.pop("doctype", None)
+		frappe.set_user("Administrator")
+		self.assertIsNone(portal_page_for("Purchase Order"))
+
 	def test_pages_fall_back_to_erpnext_when_disabled(self):
 		frappe.set_user(self.user)
 		self.assertEqual(portal_page_for("Request for Quotation"), "supplier_portal/rfqs")
@@ -199,10 +229,35 @@ class TestSupplierPortal(IntegrationTestCase):
 		self.assertEqual(len(sq.items), 1)
 		self.assertEqual((sq.items[0].item_code, sq.items[0].qty, sq.items[0].rate), (self.items[0], 6, 100))
 		self.assertEqual(sq.items[0].request_for_quotation, self.rfq.name)
-		self.assertIn("Not quoted", sq.terms)
-		self.assertIn("Quantity differs", sq.terms)
+		# The portal leaves the quotation's Terms to purchasing.
+		self.assertFalse(sq.terms)
 		response = api._existing(self.rfq.name, self.supplier)
 		self.assertEqual((response.status, response.supplier_quotation), ("Sent", sq.name))
+
+	def test_linked_documents_show_only_own_chain(self):
+		frappe.set_user(self.user)
+		mine = self.submit(self.body())["quotation"]
+		frappe.set_user(self.other_user)
+		theirs = self.submit(self.body(supplier=self.other_supplier))["quotation"]
+		frappe.set_user(self.user)
+
+		def names(chain):
+			return {stage.doctype: [d.name for d in stage.docs] for stage in chain}
+
+		from_rfq = names(document_chain("Request for Quotation", self.rfq.name, self.supplier))
+		self.assertEqual(from_rfq["Request for Quotation"], [self.rfq.name])
+		self.assertEqual(from_rfq["Supplier Quotation"], [mine])
+		self.assertNotIn(theirs, from_rfq["Supplier Quotation"])
+		self.assertEqual(from_rfq["Purchase Order"], [])
+		from_sq = document_chain("Supplier Quotation", mine, self.supplier)
+		self.assertEqual(names(from_sq)["Request for Quotation"], [self.rfq.name])
+		current = [d for stage in from_sq for d in stage.docs if d.current]
+		self.assertEqual([d.name for d in current], [mine])
+		# An RFQ with no reply yet has nothing to link.
+		frappe.set_user("Administrator")
+		unanswered = self.make_rfq([self.supplier]).name
+		frappe.set_user(self.user)
+		self.assertEqual(document_chain("Request for Quotation", unanswered, self.supplier), [])
 
 	def test_second_send_returns_existing_quotation(self):
 		frappe.set_user(self.user)
@@ -295,4 +350,181 @@ class TestSupplierPortal(IntegrationTestCase):
 		result = self.submit(self.body(currency=foreign, conversion_rate=110))
 		sq = frappe.get_doc("Supplier Quotation", result["quotation"])
 		self.assertEqual((sq.currency, sq.conversion_rate), (foreign, 110))
-		self.assertIn("Exchange rate", sq.terms)
+		self.assertFalse(sq.terms)
+		comments = frappe.get_all(
+			"Comment",
+			filters={"reference_doctype": "Supplier Quotation", "reference_name": sq.name},
+			pluck="content",
+		)
+		self.assertTrue(any("Exchange rate" in (content or "") for content in comments))
+
+	# ------------------------------------------------- hidden internals (fixes 1-9)
+
+	def test_erpnext_web_list_api_is_closed_to_portal_suppliers(self):
+		frappe.set_user(self.user)
+		for doctype in ("Purchase Invoice", "Purchase Order", "Supplier Quotation"):
+			self.assertRaises(frappe.PermissionError, access.get_list_data, doctype)
+
+	def test_generic_print_is_closed_to_portal_suppliers_only(self):
+		self.assertFalse(printing.generic_print_allowed(user=self.user))
+		self.assertTrue(printing.generic_print_allowed(user="Administrator"))
+		self.set_portal(enabled=0)
+		self.assertTrue(printing.generic_print_allowed(user=self.user))
+
+	def test_internal_fields_never_reach_the_browser(self):
+		frappe.set_user(self.user)
+		saved = api.save_draft(json.dumps(self.body()), 0)
+		api.review_response(json.dumps(self.body()), saved["revision"])
+		context = api.get_response_context(self.rfq.name, self.supplier)
+		self.assertFalse(
+			[key for key in context["body"] if key.startswith("_") or key == "buying_price_list"]
+		)
+
+	def test_unknown_and_advance_payment_statuses_are_not_shown(self):
+		self.assertEqual(documents.badge("Purchase Order", "To Pay")[1], "Awaiting delivery")
+		self.assertEqual(documents.badge("Purchase Order", "Some Custom State"), (None, ""))
+		self.assertEqual(documents.badge("Purchase Invoice", "Unpaid"), (None, ""))
+
+	def test_taxes_show_deductions_and_skip_valuation_only_charges(self):
+		doc = frappe._dict(
+			currency=self.company_currency,
+			taxes=[
+				frappe._dict(category="Total", add_deduct_tax="Add", tax_amount=16, description="VAT"),
+				frappe._dict(category="Valuation", add_deduct_tax="Add", tax_amount=5, description="Freight"),
+				frappe._dict(category="Total", add_deduct_tax="Deduct", tax_amount=2, description="WHT"),
+				frappe._dict(
+					category="Total",
+					add_deduct_tax="Add",
+					tax_amount=1,
+					description=None,
+					account_head="Secret - X",
+				),
+			],
+		)
+		rows = documents.tax_rows(doc)
+		self.assertEqual([row[0] for row in rows], ["VAT", "WHT", "Tax"])
+		self.assertIn("-", rows[1][1])
+
+	def test_purchasing_draft_quotation_is_hidden_from_supplier(self):
+		draft = frappe.get_doc(
+			{
+				"doctype": "Supplier Quotation",
+				"supplier": self.supplier,
+				"company": self.company,
+				"items": [{"item_code": self.items[0], "qty": 1, "rate": 5, "uom": self.uom}],
+			}
+		).insert(ignore_mandatory=True)
+		self.assertFalse(documents.quotation_visible(draft.name, 0))
+		frappe.set_user(self.user)
+		sent = self.submit(self.body())["quotation"]
+		self.assertTrue(documents.quotation_visible(sent, 0))
+		self.assertRaises(frappe.PermissionError, documents.get_visible_quotation, draft.name)
+
+	def test_disabled_supplier_loses_data_but_keeps_portal_pages(self):
+		frappe.db.set_value("Supplier", self.supplier, "disabled", 1)
+		frappe.set_user(self.user)
+		self.assertNotIn(self.supplier, portal_suppliers())
+		self.assertTrue(is_portal_supplier())
+		self.assertRaises(frappe.PermissionError, api._authorize, self.rfq.name, self.supplier)
+
+	def test_huge_list_offsets_are_capped(self):
+		self.assertEqual(page_start("99999999999999999999"), MAX_START)
+		self.assertEqual(page_start("-5"), 0)
+		frappe.set_user(self.user)
+		status.get_rfq_rows(start="99999999999999999999")
+
+	# ------------------------------------------------------------ new features
+
+	def test_prices_accept_thousands_commas(self):
+		frappe.set_user(self.user)
+		body = self.body()
+		body["items"][0]["rate"] = "1,200"
+		body["items"][1]["rate"] = "12,500.50"
+		sq = frappe.get_doc("Supplier Quotation", self.submit(body)["quotation"])
+		self.assertEqual([row.rate for row in sq.items], [1200, 12500.5])
+
+	def test_ambiguous_comma_is_refused(self):
+		frappe.set_user(self.user)
+		body = self.body()
+		body["items"][0]["rate"] = "1,5"
+		self.assertRaises(frappe.ValidationError, api.save_draft, json.dumps(body), 0)
+
+	def pdf(self, title="quote"):
+		from io import BytesIO
+
+		from pypdf import PdfWriter
+
+		writer = PdfWriter()
+		writer.add_blank_page(width=200, height=200)
+		writer.add_metadata({"/Title": title})
+		out = BytesIO()
+		writer.write(out)
+		return base64.b64encode(out.getvalue()).decode()
+
+	def test_quotation_pdf_is_attached_sent_and_emailed(self):
+		settings = frappe.get_single("Supplier Portal Settings")
+		settings.notify_rfq_owner = 0
+		settings.notification_recipients = "purchasing@example.com"
+		settings.save()
+		frappe.set_user(self.user)
+		info = attachments.upload_quotation_document(
+			self.rfq.name, self.supplier, "Our quote.pdf", self.pdf()
+		)
+		self.assertEqual(info["file_name"], "Our quote.pdf")
+		# Replacing keeps one file; the open draft's revision is untouched.
+		attachments.upload_quotation_document(self.rfq.name, self.supplier, "v2.pdf", self.pdf("v2"))
+		response = api._existing(self.rfq.name, self.supplier)
+		self.assertEqual(len(attachments.response_files(response.name)), 1)
+		self.assertEqual(int(response.revision), 0)
+		quotation_name = self.submit(self.body())["quotation"]
+		files = attachments.supplier_files("Supplier Quotation", quotation_name, self.supplier)
+		self.assertEqual([f["file_name"] for f in files], ["v2.pdf"])
+		frappe.set_user("Administrator")
+		queued = frappe.get_all(
+			"Email Queue",
+			filters={"reference_doctype": "Supplier Quotation", "reference_name": quotation_name},
+			pluck="name",
+		)
+		self.assertEqual(len(queued), 1)
+		recipients = frappe.get_all("Email Queue Recipient", filters={"parent": queued[0]}, pluck="recipient")
+		self.assertEqual(recipients, ["purchasing@example.com"])
+
+	def test_only_real_pdfs_are_accepted(self):
+		frappe.set_user(self.user)
+		not_pdf = base64.b64encode(b"MZ fake").decode()
+		broken = base64.b64encode(b"%PDF-1.4 truncated").decode()
+		self.assertRaises(
+			frappe.ValidationError,
+			attachments.upload_quotation_document,
+			self.rfq.name,
+			self.supplier,
+			"quote.pdf",
+			broken,
+		)
+		self.assertRaises(
+			frappe.ValidationError,
+			attachments.upload_quotation_document,
+			self.rfq.name,
+			self.supplier,
+			"quote.pdf",
+			not_pdf,
+		)
+		self.assertRaises(
+			frappe.ValidationError,
+			attachments.upload_quotation_document,
+			self.rfq.name,
+			self.supplier,
+			"quote.exe",
+			self.pdf(),
+		)
+
+	def test_other_supplier_cannot_attach_to_my_response(self):
+		frappe.set_user(self.other_user)
+		self.assertRaises(
+			frappe.PermissionError,
+			attachments.upload_quotation_document,
+			self.rfq.name,
+			self.supplier,
+			"quote.pdf",
+			self.pdf(),
+		)

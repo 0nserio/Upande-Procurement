@@ -1,0 +1,22 @@
+{% if linked_documents %}
+<section class="supplier-chain" aria-label="{{ _('Linked documents') }}">
+	<h2>{{ _("Linked documents") }}</h2>
+	<ol class="supplier-chain-steps">
+		{% for stage in linked_documents %}
+		<li class="supplier-chain-step{% if stage.current %} is-current{% endif %}{% if not stage.count %} is-empty{% endif %}">
+			<span class="supplier-chain-label">{{ stage.label | e }}{% if stage.count %} <b>({{ stage.count }})</b>{% endif %}</span>
+			{% if stage.count %}
+			<ul>
+				{% for d in stage.docs %}
+				<li{% if d.current %} aria-current="page"{% endif %}>
+					{% if d.url and not d.current %}<a href="{{ d.url }}">{{ d.name | e }}</a>{% else %}<span class="supplier-chain-name">{{ d.name | e }}</span>{% endif %}
+					{% if d.meta %}<small>{{ d.meta | e }}</small>{% endif %}
+				</li>
+				{% endfor %}
+			</ul>
+			{% else %}<span class="supplier-chain-none">—</span>{% endif %}
+		</li>
+		{% endfor %}
+	</ol>
+</section>
+{% endif %}

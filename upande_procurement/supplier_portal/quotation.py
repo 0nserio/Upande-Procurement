@@ -30,12 +30,11 @@ def create_supplier_quotation(rfq, body):
 				"doctype": "Supplier Quotation",
 				"supplier": supplier,
 				"company": rfq.company,
-				"terms": body.get("terms"),
 				"currency": body.get("currency")
 				or get_party_account_currency("Supplier", supplier, rfq.company),
 				"conversion_rate": body.get("conversion_rate"),
 				"quotation_number": body.get("quotation_number") or "",
-				"buying_price_list": body.get("buying_price_list")
+				"buying_price_list": frappe.db.get_value("Supplier", supplier, "default_price_list")
 				or frappe.db.get_single_value("Buying Settings", "buying_price_list"),
 				# The supplier's price is final; buying pricing rules must not change it.
 				"ignore_pricing_rule": 1,

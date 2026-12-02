@@ -23,7 +23,15 @@ page_renderer = ["upande_procurement.supplier_portal.renderer.SupplierPortalPage
 
 # Portal suppliers must use Save/Submit, not ERPNext's one-click "Make Quotation".
 override_whitelisted_methods = {
-	"erpnext.buying.doctype.request_for_quotation.request_for_quotation.create_supplier_quotation": "upande_procurement.supplier_portal.quotation.native_create_supplier_quotation"
+	"erpnext.buying.doctype.request_for_quotation.request_for_quotation.create_supplier_quotation": "upande_procurement.supplier_portal.quotation.native_create_supplier_quotation",
+	# ERPNext's web list API would show portal suppliers internal statuses and payment fields.
+	"frappe.www.list.get_list_data": "upande_procurement.supplier_portal.access.get_list_data",
+}
+
+# Closes /printview and download_pdf (any print format) to portal suppliers; they use the portal's PDFs.
+has_website_permission = {
+	doctype: "upande_procurement.supplier_portal.printing.generic_print_allowed"
+	for doctype in ("Purchase Order", "Purchase Invoice", "Supplier Quotation")
 }
 
 doc_events = {

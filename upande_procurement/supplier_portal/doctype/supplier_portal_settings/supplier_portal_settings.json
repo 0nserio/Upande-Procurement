@@ -8,7 +8,16 @@
   "enabled",
   "closing_time",
   "column_break_close",
-  "track_opened_from"
+  "track_opened_from",
+  "notifications_section",
+  "notify_rfq_owner",
+  "column_break_notify",
+  "notification_recipients",
+  "documents_section",
+  "purchase_order_print_format",
+  "purchase_invoice_print_format",
+  "column_break_print",
+  "supplier_quotation_print_format"
  ],
  "fields": [
   {
@@ -35,10 +44,65 @@
    "fieldname": "track_opened_from",
    "fieldtype": "Datetime",
    "label": "Track opened from"
+  },
+  {
+   "fieldname": "notifications_section",
+   "fieldtype": "Section Break",
+   "label": "Notify purchasing"
+  },
+  {
+   "default": "1",
+   "fieldname": "notify_rfq_owner",
+   "fieldtype": "Check",
+   "label": "Email the RFQ's creator when a supplier submits"
+  },
+  {
+   "fieldname": "column_break_notify",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "notification_recipients",
+   "fieldtype": "Small Text",
+   "label": "Also email",
+   "description": "Email addresses, one per line, that get every supplier submission (for example a purchasing mailbox)."
+  },
+  {
+   "fieldname": "documents_section",
+   "fieldtype": "Section Break",
+   "label": "Supplier PDFs",
+   "description": "Suppliers can only download PDFs through the portal, in these formats. ERPNext's own print links are closed to them."
+  },
+  {
+   "fieldname": "purchase_order_print_format",
+   "fieldtype": "Link",
+   "options": "Print Format",
+   "label": "Purchase Order print format",
+   "link_filters": "[[\"Print Format\", \"doc_type\", \"=\", \"Purchase Order\"], [\"Print Format\", \"disabled\", \"=\", 0]]",
+   "description": "Leave empty to use the portal's supplier layout, which shows only supplier-safe fields."
+  },
+  {
+   "fieldname": "purchase_invoice_print_format",
+   "fieldtype": "Link",
+   "options": "Print Format",
+   "label": "Purchase Invoice print format",
+   "link_filters": "[[\"Print Format\", \"doc_type\", \"=\", \"Purchase Invoice\"], [\"Print Format\", \"disabled\", \"=\", 0]]",
+   "description": "Leave empty to use the portal's supplier layout, which shows only supplier-safe fields."
+  },
+  {
+   "fieldname": "column_break_print",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "supplier_quotation_print_format",
+   "fieldtype": "Link",
+   "options": "Print Format",
+   "label": "Supplier Quotation print format",
+   "link_filters": "[[\"Print Format\", \"doc_type\", \"=\", \"Supplier Quotation\"], [\"Print Format\", \"disabled\", \"=\", 0]]",
+   "description": "Leave empty to use the portal's supplier layout, which shows only supplier-safe fields."
   }
  ],
  "issingle": 1,
- "modified": "2026-12-02 10:00:00.000000",
+ "modified": "2026-12-02 21:00:00.000000",
  "module": "Supplier Portal",
  "name": "Supplier Portal Settings",
  "owner": "Administrator",

@@ -4,6 +4,7 @@ from frappe.utils import cint
 
 from upande_procurement.supplier_portal.renderer import require_portal_route
 from upande_procurement.supplier_portal.status import closing_time, get_rfq_rows
+from upande_procurement.supplier_portal.utils import page_start
 
 sitemap = 0
 no_cache = 1
@@ -12,7 +13,7 @@ PAGE_LENGTH = 20
 
 def get_context(context):
 	require_portal_route("supplier_portal/rfqs")
-	start = max(0, cint(frappe.form_dict.get("start")))
+	start = page_start(frappe.form_dict.get("start"))
 	search = (frappe.form_dict.get("q") or "").strip()[:200]
 	context.rows, context.has_more = get_rfq_rows(search, start, PAGE_LENGTH)
 	context.search = search

@@ -1,0 +1,16 @@
+<div class="web-list-item transaction-list-item supplier-rfq-card">
+	<div class="supplier-rfq-card-main">
+		<strong>{{ doc.name | e }}</strong>
+		<span class="supplier-rfq-preview">{{ doc.preview | e }}</span>
+		<span class="supplier-rfq-company">{{ doc.subline | e }}</span>
+	</div>
+	<div class="supplier-rfq-card-dates">
+		<strong>{{ doc.total | e }}</strong>
+		{% for label, value in doc.dates %}<span><b>{{ label | e }}</b> {{ value | e }}</span>{% endfor %}
+	</div>
+	<div class="supplier-rfq-card-status">
+		{% if doc.badge_label %}<span class="supplier-rfq-badge" data-state="{{ doc.badge_state }}"><i aria-hidden="true"></i>{{ doc.badge_label | e }}</span>{% endif %}
+		{% if doc.extra %}<small>{{ doc.extra | e }}</small>{% endif %}
+	</div>
+	<a class="transaction-item-link" href="{{ doc.url }}" aria-label="{{ _('Open') }} {{ doc.name | e }}">{{ _("Open") }}</a>
+</div>

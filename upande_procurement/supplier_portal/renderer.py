@@ -1,7 +1,7 @@
 """Serve the supplier portal pages on ERPNext's own routes, for portal suppliers only.
 
-ERPNext maps /rfq, /rfq/<name>, /supplier-quotations and /supplier-quotations/<name> to its
-standard pages. When the portal is enabled and the visitor is a portal supplier, this
+ERPNext maps /rfq, /supplier-quotations, /purchase-orders and /purchase-invoices (and their
+/<name> detail routes) to its standard pages. When the portal is enabled and the visitor is a portal supplier, this
 renderer (registered with the `page_renderer` hook) serves the app's pages instead. Anyone
 else, or any site with the portal switched off, gets ERPNext's standard pages unchanged.
 """
@@ -9,21 +9,26 @@ else, or any site with the portal switched off, gets ERPNext's standard pages un
 import frappe
 from frappe.website.page_renderers.template_page import TemplatePage
 
-# endpoint (after ERPNext's website_route_rules) -> (doctype in form_dict or None, app page)
+# (endpoint after ERPNext's website_route_rules, doctype in form_dict) -> app page.
+# List endpoints are the doctype name itself; detail pages share ERPNext's "order" page.
 PAGES = {
-	"Request for Quotation": (None, "supplier_portal/rfqs"),
-	"rfq": ("Request for Quotation", "supplier_portal/rfq"),
-	"Supplier Quotation": (None, "supplier_portal/quotations"),
-	"order": ("Supplier Quotation", "supplier_portal/quotation"),
+	("Request for Quotation", None): "supplier_portal/rfqs",
+	("rfq", "Request for Quotation"): "supplier_portal/rfq",
+	("Supplier Quotation", None): "supplier_portal/quotations",
+	("order", "Supplier Quotation"): "supplier_portal/quotation",
+	("Purchase Order", None): "supplier_portal/orders",
+	("order", "Purchase Order"): "supplier_portal/order",
+	("Purchase Invoice", None): "supplier_portal/invoices",
+	("order", "Purchase Invoice"): "supplier_portal/invoice",
 }
+ENDPOINTS = {endpoint for endpoint, _doctype in PAGES}
 
 
 def portal_page_for(path):
-	match = PAGES.get(path)
-	if not match:
+	if path not in ENDPOINTS:
 		return None
-	doctype, page = match
-	if doctype and frappe.form_dict.get("doctype") != doctype:
+	page = PAGES.get((path, None)) or PAGES.get((path, frappe.form_dict.get("doctype")))
+	if not page:
 		return None
 	from upande_procurement.supplier_portal.utils import enabled, is_portal_supplier
 

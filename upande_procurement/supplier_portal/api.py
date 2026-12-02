@@ -1,8 +1,8 @@
 """Supplier portal endpoints: private drafts, review, and submit (which creates the Supplier Quotation)."""
 
 import hashlib
-import html
 import json
+import re
 from decimal import Decimal, InvalidOperation
 
 import frappe
@@ -10,7 +10,14 @@ from frappe import _
 from frappe.rate_limiter import rate_limit
 from frappe.utils import flt, now_datetime, nowdate
 
-from upande_procurement.supplier_portal.utils import RESPONSE_DOCTYPE, as_system, enabled
+from upande_procurement.supplier_portal.attachments import attachment_info, copy_to_quotation
+from upande_procurement.supplier_portal.notify import notify_purchasing
+from upande_procurement.supplier_portal.utils import RESPONSE_DOCTYPE, as_system, enabled, portal_suppliers
+
+# Keys kept server-side only: never sent to the supplier's browser.
+PRIVATE_KEYS = ("buying_price_list",)
+# 1,200 / 12,500.50 / 1,000,000 — commas only as thousands separators.
+THOUSANDS = re.compile(r"\d{1,3}(,\d{3})+(\.\d+)?")
 
 
 def _authorize(rfq_name, supplier, lock=False, allow_closed=False):
@@ -18,9 +25,8 @@ def _authorize(rfq_name, supplier, lock=False, allow_closed=False):
 		frappe.throw(_("Not Permitted"), frappe.PermissionError)
 	if not enabled() or frappe.session.user == "Guest" or "Supplier" not in frappe.get_roles():
 		frappe.throw(_("Not Permitted"), frappe.PermissionError)
-	if not frappe.db.exists(
-		"Portal User", {"parenttype": "Supplier", "parent": supplier, "user": frappe.session.user}
-	):
+	# Linked to this user and not disabled.
+	if supplier not in portal_suppliers():
 		frappe.throw(_("Not Permitted"), frappe.PermissionError)
 	if lock:
 		frappe.db.sql("select name from `tabRequest for Quotation` where name=%s for update", (rfq_name,))
@@ -83,7 +89,7 @@ def _quotation_fields(rfq, supplier, data, complete=False):
 			try:
 				if isinstance(value, bool) or Decimal(str(value)) != 1:
 					raise ValueError
-			except (InvalidOperation, ValueError, TypeError):
+			except InvalidOperation, ValueError, TypeError:
 				frappe.throw(_("Exchange rate must be 1 when quotation and company currencies match."))
 		rate = 1.0
 	else:
@@ -126,11 +132,17 @@ def _number(value, precision, label):
 	try:
 		if isinstance(value, bool):
 			raise ValueError
+		if isinstance(value, str):
+			value = value.strip()
+			if "," in value:
+				if not THOUSANDS.fullmatch(value):
+					raise ValueError
+				value = value.replace(",", "")
 		number = Decimal(str(value))
 		if not number.is_finite() or number < 0 or number > Decimal("999999999999"):
 			raise ValueError
-	except (InvalidOperation, ValueError, TypeError):
-		frappe.throw(_("{0} must be a valid non-negative number.").format(label))
+	except InvalidOperation, ValueError, TypeError:
+		frappe.throw(_("{0} must be a valid non-negative number, like 1200 or 1,200.50.").format(label))
 	return flt(number, precision)
 
 
@@ -158,27 +170,14 @@ def _normalize(rfq, supplier, data, complete=False):
 		# any other quantity (including part of the requested one) needs a price.
 		if complete and qty and rate is None:
 			frappe.throw(
-				_(
-					"Row {0}: enter a unit price, or set the quantity to 0 if you cannot supply this item."
-				).format(source.idx)
+				_("Row {0}: enter a unit price, or remove this item if you cannot supply it.").format(
+					source.idx
+				)
 			)
 		normalized.append({"name": source.name, "idx": source.idx, "qty": qty, "rate": rate})
 	if complete and not any(row["qty"] for row in normalized):
-		frappe.throw(_("Quote at least one item. Set the quantity to 0 only for items you cannot supply."))
-	notes = data.get("terms") or ""
-	if not isinstance(notes, str) or len(notes) > 20000:
-		frappe.throw(_("Supplier notes must contain at most 20,000 characters."))
-	price_list = frappe.db.get_value(
-		"Supplier", supplier, "default_price_list"
-	) or frappe.db.get_single_value("Buying Settings", "buying_price_list")
-	return {
-		"name": rfq.name,
-		"supplier": supplier,
-		**header,
-		"buying_price_list": price_list,
-		"items": normalized,
-		"terms": notes,
-	}
+		frappe.throw(_("Quote at least one item."))
+	return {"name": rfq.name, "supplier": supplier, **header, "items": normalized}
 
 
 def _review(rfq, supplier, body, response=None, legacy_sent=False):
@@ -230,7 +229,10 @@ def _review(rfq, supplier, body, response=None, legacy_sent=False):
 		and portal_status["availability"] == "open",
 		"rfq_status": portal_status,
 		"tracking_enabled": bool(supplier_portal_status.enabled()),
-		"body": body,
+		# Internal keys (review fingerprint, price list) stay on the server.
+		"body": {
+			key: value for key, value in body.items() if not key.startswith("_") and key not in PRIVATE_KEYS
+		},
 		"items": items,
 		"quoted_count": sum(1 for row in items if row["quoted"]),
 		"net_total": net_total,
@@ -250,6 +252,7 @@ def _review(rfq, supplier, body, response=None, legacy_sent=False):
 			code: frappe.get_precision("Supplier Quotation Item", "amount", code) for code in currencies
 		},
 		"buyer_terms": frappe.utils.sanitize_html(rfq.terms or ""),
+		"attachment": attachment_info(response.name) if response else None,
 	}
 
 
@@ -263,7 +266,6 @@ def get_response_context(rfq_name, supplier, legacy_sent=False):
 			"name": rfq.name,
 			"supplier": supplier,
 			"currency": _currency(rfq, supplier),
-			"terms": "",
 			"items": [{"name": r.name, "idx": r.idx, "qty": r.qty, "rate": None} for r in rfq.items],
 		}
 	)
@@ -292,7 +294,7 @@ def _revision(response, expected):
 	try:
 		if isinstance(expected, bool) or str(int(expected)) != str(expected):
 			raise ValueError
-	except (ValueError, TypeError, OverflowError):
+	except ValueError, TypeError, OverflowError:
 		frappe.throw(_("Reload the response before saving."))
 	if int(expected) != (int(response.revision or 0) if response else 0):
 		frappe.throw(
@@ -379,61 +381,22 @@ def send_response(rfq_name, supplier, revision):
 	from upande_procurement.supplier_portal.quotation import create_supplier_quotation
 
 	quotation_body = dict(body)
-	# Only quoted rows become Supplier Quotation items; skipped and reduced
-	# rows are listed for purchasing so a partial bid is visible at a glance.
+	# Only quoted rows become Supplier Quotation items. The portal never writes the
+	# quotation's Terms; purchasing keeps that field for their own terms.
 	quotation_body["items"] = [row for row in body["items"] if row["qty"]]
-	quotation_body["terms"] = (
-		("<h3>" + _("Buyer terms") + "</h3>" + rfq.terms if rfq.terms else "")
-		+ "<h3>"
-		+ _("Supplier response / qualifications")
-		+ "</h3><p>"
-		+ html.escape(body["terms"]).replace("\n", "<br>")
-		+ "</p>"
-		+ _coverage_note(rfq, body)
-		+ _exchange_note(rfq, body)
-	)
 	quotation = create_supplier_quotation(rfq, quotation_body)
+	note = _exchange_note(rfq, body)
+	if note:
+		frappe.get_doc("Supplier Quotation", quotation).add_comment("Info", note)
 	require_open(rfq)
+	files = copy_to_quotation(response.name, quotation)
 	response.status = "Sent"
 	response.supplier_quotation = quotation
 	response.sent_by = frappe.session.user
 	response.sent_at = now_datetime()
 	response.save(ignore_permissions=True)
+	notify_purchasing(rfq, supplier, quotation, body, files)
 	return {"quotation": quotation, "already_sent": False}
-
-
-def _coverage_note(rfq, body):
-	"""Describe items the supplier skipped or quoted at a different quantity."""
-	by_name = {row["name"]: row for row in body["items"]}
-	skipped, changed = [], []
-	for source in rfq.items:
-		qty = by_name[source.name]["qty"]
-		label = html.escape(source.item_name or source.item_code)
-		if not qty:
-			skipped.append(label)
-		elif flt(qty) != flt(source.qty):
-			changed.append(
-				_("{0}: {1} of {2} {3}").format(
-					label,
-					frappe.format(qty, "Float"),
-					frappe.format(source.qty, "Float"),
-					html.escape(source.uom or ""),
-				)
-			)
-	if not (skipped or changed):
-		return ""
-	note = "<h3>" + _("Coverage") + "</h3>"
-	if skipped:
-		note += (
-			"<p><b>"
-			+ _("Not quoted ({0} of {1} items)").format(len(skipped), len(rfq.items))
-			+ ":</b> "
-			+ ", ".join(skipped)
-			+ "</p>"
-		)
-	if changed:
-		note += "<p><b>" + _("Quantity differs from request") + ":</b><br>" + "<br>".join(changed) + "</p>"
-	return note
 
 
 def _daily_rate(currency, company_currency):
@@ -492,4 +455,4 @@ def _exchange_note(rfq, body):
 			daily,
 			(rate - daily) / daily * 100,
 		)
-	return "<h3>" + _("Exchange rate") + "</h3><p>" + html.escape(detail) + "</p>"
+	return _("Exchange rate") + ": " + detail

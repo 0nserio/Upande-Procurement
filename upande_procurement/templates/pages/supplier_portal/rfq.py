@@ -2,6 +2,7 @@ import frappe
 from frappe import _
 
 from upande_procurement.supplier_portal import api
+from upande_procurement.supplier_portal.links import document_chain
 from upande_procurement.supplier_portal.renderer import require_portal_route
 from upande_procurement.supplier_portal.utils import portal_suppliers
 
@@ -46,6 +47,7 @@ def get_context(context):
 	context.supplier_display_name = frappe.get_cached_value("Supplier", supplier, "supplier_name") or supplier
 	terms = context.supplier_response.get("buyer_terms") or ""
 	context.supplier_terms_present = bool(frappe.utils.strip_html(terms).strip() or "<img" in terms.lower())
+	context.linked_documents = document_chain("Request for Quotation", name, supplier)
 	context.title = name
 	context.show_sidebar = True
 	context.no_cache = 1

@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>{{ doc.name | e }}</title>
+<style>
+	body { font-family: "Helvetica Neue", Helvetica, Arial, sans-serif; color: #24313c; font-size: 11pt; margin: 0; }
+	.letter-head { margin-bottom: 18px; }
+	.letter-head img { max-width: 100%; }
+	h1 { font-size: 18pt; margin: 0 0 4px; font-weight: 600; }
+	.muted { color: #687582; font-size: 9.5pt; }
+	.parties { width: 100%; margin: 14px 0 16px; border-collapse: collapse; }
+	.parties td { vertical-align: top; padding: 0 12px 0 0; width: 50%; }
+	.fields { width: 100%; border-collapse: collapse; margin: 0 0 16px; }
+	.fields td { padding: 4px 12px 4px 0; vertical-align: top; }
+	.fields td.label { color: #687582; font-size: 9.5pt; width: 22%; }
+	table.items { width: 100%; border-collapse: collapse; }
+	table.items th { text-align: left; font-weight: 600; font-size: 9pt; color: #52616e; border-bottom: 1px solid #c9d1d8; padding: 6px 6px 6px 0; }
+	table.items td { border-bottom: 1px solid #e6e9ed; padding: 7px 6px 7px 0; vertical-align: top; font-size: 10pt; }
+	table.items .num { text-align: right; white-space: nowrap; }
+	.item-code { color: #687582; font-size: 8.5pt; }
+	table.totals { margin: 10px 0 0 auto; border-collapse: collapse; min-width: 45%; }
+	table.totals td { padding: 3px 0 3px 18px; font-size: 10pt; }
+	table.totals td.amount { text-align: right; white-space: nowrap; }
+	table.totals tr.strong td { font-weight: 700; border-top: 1px solid #c9d1d8; padding-top: 6px; }
+	.terms { margin-top: 18px; font-size: 9.5pt; line-height: 1.45; }
+	.terms h2 { font-size: 10.5pt; margin: 0 0 6px; }
+	.footer { margin-top: 24px; }
+</style>
+</head>
+<body>
+	{% if letter_head %}<div class="letter-head">{{ letter_head }}</div>{% endif %}
+	<h1>{{ kind_label | e }} {{ doc.name | e }}</h1>
+	<div class="muted">{{ date_label }}</div>
+	<table class="parties"><tr>
+		<td><div class="muted">{{ _("From") if doc.doctype == "Supplier Quotation" else _("Supplier") }}</div><strong>{{ supplier_display_name | e }}</strong></td>
+		<td><div class="muted">{{ _("To") if doc.doctype == "Supplier Quotation" else _("Buyer") }}</div><strong>{{ company | e }}</strong></td>
+	</tr></table>
+	<table class="fields">
+		{% for label, value in fields %}<tr><td class="label">{{ label | e }}</td><td>{{ value | e }}</td></tr>{% endfor %}
+	</table>
+	<table class="items">
+		<thead><tr><th style="width: 5%">#</th><th>{{ _("Item") }}</th><th class="num" style="width: 13%">{{ _("Qty") }}</th><th class="num" style="width: 15%">{{ _("Unit price") }}</th><th class="num" style="width: 17%">{{ _("Amount") }}</th></tr></thead>
+		<tbody>
+		{% for item in items %}
+			<tr>
+				<td>{{ loop.index }}</td>
+				<td>{{ item.name | e }}{% if item.code and item.code != item.name %}<div class="item-code">{{ item.code | e }}</div>{% endif %}</td>
+				<td class="num">{{ item.qty }} {{ item.uom | e }}</td>
+				<td class="num">{{ item.rate }}</td>
+				<td class="num">{{ item.amount }}</td>
+			</tr>
+		{% endfor %}
+		</tbody>
+	</table>
+	<table class="totals">
+		{% for label, value, strong in totals %}<tr{% if strong %} class="strong"{% endif %}><td>{{ label | e }}</td><td class="amount">{{ value }}</td></tr>{% endfor %}
+	</table>
+	{% if terms %}<div class="terms"><h2>{{ _("Terms & conditions") }}</h2>{{ terms }}</div>{% endif %}
+	{% if footer %}<div class="footer">{{ footer }}</div>{% endif %}
+</body>
+</html>

@@ -1,0 +1,13 @@
+<p>{{ _("{0} submitted a quotation for {1}.").format(supplier_name | e, rfq | e) }}</p>
+<table style="border-collapse: collapse; margin: 12px 0;">
+	<tr><td style="padding: 3px 16px 3px 0; color: #687582;">{{ _("Supplier quotation") }}</td><td style="padding: 3px 0;"><a href="{{ quotation_url }}">{{ quotation | e }}</a> ({{ _("draft") }})</td></tr>
+	{% if quotation_number %}<tr><td style="padding: 3px 16px 3px 0; color: #687582;">{{ _("Supplier's reference") }}</td><td style="padding: 3px 0;">{{ quotation_number | e }}</td></tr>{% endif %}
+	<tr><td style="padding: 3px 16px 3px 0; color: #687582;">{{ _("Items quoted") }}</td><td style="padding: 3px 0;">{{ _("{0} of {1}").format(quoted, requested) }}</td></tr>
+	{% if skipped %}<tr><td style="padding: 3px 16px 3px 0; color: #687582;">{{ _("Not quoted") }}</td><td style="padding: 3px 0;">{{ skipped | join(", ") | e }}</td></tr>{% endif %}
+	<tr><td style="padding: 3px 16px 3px 0; color: #687582;">{{ _("Total") }}</td><td style="padding: 3px 0;"><strong>{{ total }}</strong></td></tr>
+	{% if foreign %}<tr><td style="padding: 3px 16px 3px 0; color: #687582;">{{ _("Exchange rate") }}</td><td style="padding: 3px 0;">1 {{ currency | e }} = {{ conversion_rate }}</td></tr>{% endif %}
+	<tr><td style="padding: 3px 16px 3px 0; color: #687582;">{{ _("Supplier's PDF") }}</td><td style="padding: 3px 0;">{{ _("Attached") if has_document else _("None") }}</td></tr>
+	<tr><td style="padding: 3px 16px 3px 0; color: #687582;">{{ _("Submitted by") }}</td><td style="padding: 3px 0;">{{ submitted_by | e }}</td></tr>
+</table>
+<p>{{ _("The Supplier Quotation is a draft. Review it and submit it in ERPNext.") }}</p>
+<p><a href="{{ quotation_url }}">{{ _("Open Supplier Quotation") }}</a></p>

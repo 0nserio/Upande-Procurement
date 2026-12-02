@@ -1,0 +1,22 @@
+{% extends "templates/web.html" %}
+
+{% block title %}{{ title }}{% endblock %}
+
+{% block header %}<h1>{{ title }}</h1>{% endblock %}
+
+{% block page_content %}
+<style>{% include "templates/includes/supplier_portal/rfq_status.css" %}</style>
+<div class="website-list">
+	{% for doc in rows %}
+	{% include "templates/includes/supplier_portal/document_row.html" %}
+	{% else %}
+	<p class="text-muted">{{ empty_message }}</p>
+	{% endfor %}
+</div>
+{% if start or has_more %}
+<nav class="supplier-pagination" aria-label="{{ _('More') }}">
+	{% if start %}<a class="btn btn-default btn-sm" href="{{ list_route }}?start={{ [start - page_length, 0] | max }}">{{ _("Newer") }}</a>{% endif %}
+	{% if has_more %}<a class="btn btn-default btn-sm" href="{{ list_route }}?start={{ start + page_length }}">{{ _("Older") }}</a>{% endif %}
+</nav>
+{% endif %}
+{% endblock %}

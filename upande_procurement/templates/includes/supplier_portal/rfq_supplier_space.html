@@ -36,7 +36,7 @@
 
 <section class="supplier-items-section" aria-label="{{ _('Requested items') }}">
     <div class="supplier-section-heading"><h2>{{ _("Requested items") }}</h2><span id="supplier-quoted-count">{{ doc.items | length }} {{ _("items") }}</span></div>
-    {% if supplier_response.can_edit %}<p class="supplier-muted supplier-items-hint">{{ _("You can offer part of a quantity, or enter 0 for items you can't supply.") }}</p>{% endif %}
+    {% if supplier_response.can_edit %}<p class="supplier-muted supplier-items-hint">{{ _("Remove items you can't supply, or offer a smaller quantity. Removed items can be added back.") }}</p>{% endif %}
     <table class="supplier-item-table">
         <thead><tr>
             <th scope="col" class="supplier-index">#</th>
@@ -50,7 +50,10 @@
             <tr class="rfq-item" data-idx="{{ item.idx }}" data-requested="{{ item.qty }}">
                 <td class="supplier-index"><span class="supplier-item-number">{{ loop.index }}</span></td>
                 <td class="supplier-item-info">
-                    <span class="supplier-item-name">{{ (item.item_name or item.item_code) | trim | e }}</span>
+                    <div class="supplier-item-heading">
+                        <span class="supplier-item-name">{{ (item.item_name or item.item_code) | trim | e }}</span>
+                        <button type="button" class="supplier-remove-item" data-idx="{{ item.idx }}" hidden aria-label="{{ _('Remove') }} {{ (item.item_name or item.item_code) | trim | e }}">{{ _("Remove") }}</button>
+                    </div>
                     <details class="supplier-item-details"><summary>{{ _("Details") }}</summary>
                         <p class="supplier-muted">{{ item.item_code | e }}{% if item.schedule_date %} · {{ _("Required by") }} {{ item.get_formatted("schedule_date") }}{% endif %}</p>
                         <div>{{ item.description }}</div>
@@ -74,16 +77,34 @@
         {% endfor %}
         </tbody>
     </table>
+    <div class="supplier-add-item" hidden>
+        <label for="supplier-add-item-select">{{ _("Add an item back") }}</label>
+        <div class="supplier-add-item-row">
+            <select id="supplier-add-item-select" class="form-control">
+                <option value="">{{ _("Choose a removed item") }}</option>
+                {% for item in doc.items %}<option value="{{ item.idx }}">{{ (item.item_name or item.item_code) | trim | e }}</option>{% endfor %}
+            </select>
+            <button type="button" id="supplier-add-item" class="btn btn-default btn-sm">{{ _("Add") }}</button>
+        </div>
+    </div>
     <div class="supplier-totals">
         <div><span>{{ _("Item total") }}</span><strong><span class="supplier-quote-total-currency">{{ supplier_response.currency | e }}</span> <span class="tax-grand-total">0.00</span></strong></div>
         <p id="supplier-company-total" class="supplier-muted"></p>
     </div>
 </section>
 
-<section class="supplier-notes">
-    <label for="supplier-notes">{{ _("Your notes") }}</label>
-    <textarea id="supplier-notes" class="form-control terms-feedback" rows="3" placeholder="{{ _('Delivery, VAT, warranty or other details') }}"></textarea>
+<section class="supplier-document" aria-labelledby="supplier-document-heading"{% if not supplier_response.can_edit and not supplier_response.attachment %} hidden{% endif %}>
+    <h2 id="supplier-document-heading">{{ _("Your quotation document") }}</h2>
+    <p class="supplier-muted">{{ _("Optional. Attach your own quotation as one PDF (up to 10 MB). It is sent to purchasing with your prices.") }}</p>
+    <div class="supplier-document-row">
+        <a id="supplier-document-link" target="_blank" rel="noopener" hidden></a>
+        <span id="supplier-document-none" class="supplier-muted">{{ _("No PDF attached") }}</span>
+        <input id="supplier-document-input" type="file" accept="application/pdf,.pdf" hidden>
+        <button type="button" id="supplier-document-choose" class="btn btn-default btn-sm" hidden>{{ _("Attach PDF") }}</button>
+        <button type="button" id="supplier-document-remove" class="supplier-remove-item" hidden>{{ _("Remove") }}</button>
+    </div>
 </section>
+
 {% if doc.items and supplier_response.can_edit %}
 <div class="supplier-bottom-actions">
     <button class="btn btn-default btn-sm" type="button" data-supplier-action="save">{{ _("Save") }}</button>
@@ -91,9 +112,4 @@
 </div>
 {% endif %}
 
-{% if doc.rfq_links %}
-<section class="supplier-sent-quotes">
-    <h2>{{ _("Your quotation") }}</h2>
-    {% for quotation in doc.rfq_links %}<a href="/supplier-quotations/{{ quotation.name | urlencode }}"><span>{{ quotation.name | e }}</span><span class="supplier-muted">{{ quotation.status | e }} · {{ quotation.transaction_date }}</span></a>{% endfor %}
-</section>
-{% endif %}
+<div class="supplier-chain-bottom">{% include "templates/includes/supplier_portal/linked_documents.html" %}</div>

@@ -51,3 +51,35 @@ def sync_all_portal_users():
 def has_app_permission():
 	"""The portal tile shows only for supplier website users (it is their login landing)."""
 	return enabled() and is_portal_supplier()
+
+
+# ERPNext web lists that would show a supplier internal statuses, payment fields or receipts.
+BLOCKED_WEB_LISTS = {
+	"Request for Quotation",
+	"Supplier Quotation",
+	"Purchase Order",
+	"Purchase Receipt",
+	"Purchase Invoice",
+	"Material Request",
+}
+
+
+@frappe.whitelist()
+def get_list_data(
+	doctype: str,
+	txt: str | None = None,
+	limit_start: int = 0,
+	fields: list | None = None,
+	cmd: str | None = None,
+	limit: int = 20,
+	web_form_name: str | None = None,
+	**kwargs,
+):
+	"""Frappe's web list API, minus procurement lists for portal suppliers (the portal has its own pages)."""
+	if doctype in BLOCKED_WEB_LISTS and enabled() and is_portal_supplier():
+		frappe.throw(frappe._("Not Permitted"), frappe.PermissionError)
+	from frappe.www.list import get_list_data as frappe_get_list_data
+
+	return frappe_get_list_data(
+		doctype, txt, limit_start, fields=fields, cmd=cmd, limit=limit, web_form_name=web_form_name, **kwargs
+	)

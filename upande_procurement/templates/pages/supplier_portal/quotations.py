@@ -3,7 +3,7 @@ from frappe import _
 from frappe.utils import cint, fmt_money, formatdate
 
 from upande_procurement.supplier_portal.renderer import require_portal_route
-from upande_procurement.supplier_portal.utils import portal_suppliers
+from upande_procurement.supplier_portal.utils import RESPONSE_DOCTYPE, page_start, portal_suppliers
 
 sitemap = 0
 no_cache = 1
@@ -12,14 +12,21 @@ PAGE_LENGTH = 20
 
 def get_context(context):
 	require_portal_route("supplier_portal/quotations")
-	start = max(0, cint(frappe.form_dict.get("start")))
+	start = page_start(frappe.form_dict.get("start"))
 	suppliers = portal_suppliers()
 	rows = []
 	if suppliers:
+		portal_drafts = frappe.get_all(
+			RESPONSE_DOCTYPE,
+			filters={"supplier": ["in", suppliers], "supplier_quotation": ["is", "set"]},
+			pluck="supplier_quotation",
+		)
 		rows = frappe.get_all(
 			"Supplier Quotation",
 			filters={"supplier": ["in", suppliers], "docstatus": ["<", 2]},
-			fields=["name", "transaction_date", "grand_total", "currency", "status"],
+			# Drafts only when they came from a portal submission, not purchasing's own drafts.
+			or_filters=[["docstatus", "=", 1], ["name", "in", portal_drafts or [""]]],
+			fields=["name", "transaction_date", "grand_total", "currency"],
 			order_by="creation desc, name desc",
 			start=start,
 			page_length=PAGE_LENGTH + 1,

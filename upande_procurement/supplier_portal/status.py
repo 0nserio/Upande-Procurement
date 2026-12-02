@@ -15,6 +15,7 @@ from upande_procurement.supplier_portal.utils import (
 	CLOSED_FIELD,
 	RESPONSE_DOCTYPE,
 	enabled,
+	page_start,
 	portal_suppliers,
 	settings,
 )
@@ -186,7 +187,7 @@ def get_rfq_rows(txt=None, start=0, page_length=20):
 	suppliers = portal_suppliers()
 	if not suppliers:
 		return [], False
-	start = max(0, cint(start))
+	start = page_start(start)
 	limit = min(50, max(1, cint(page_length)))
 	search = "%" + str(txt or "")[:200] + "%"
 	rows = frappe.db.sql(

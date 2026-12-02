@@ -10,6 +10,7 @@ The app changes no Frappe or ERPNext files. Switch it off, or uninstall it, and 
 
 ## Contents
 
+- [What the supplier quotation portal does](#what-the-supplier-quotation-portal-does)
 - [Features](#features)
 - [Requirements](#requirements)
 - [Installation](#installation)
@@ -25,6 +26,48 @@ The app changes no Frappe or ERPNext files. Switch it off, or uninstall it, and 
 
 ---
 
+## What the supplier quotation portal does
+
+### The quotation, start to finish
+
+| Step | Who | What happens |
+|---|---|---|
+| 1. Invite | Purchasing | Submits an RFQ in ERPNext as usual. Invited suppliers get the standard RFQ email; their portal users get the Supplier role automatically. |
+| 2. Sign in | Supplier | Lands on `/portal`, not the Desk, and sees an **RFQ inbox** with a status and live countdown for each RFQ. |
+| 3. Open | Supplier | Opening an RFQ is recorded (*Unopened → Opened*) so purchasing can see who has looked. |
+| 4. Quote | Supplier | Enters a unit price per item, can offer a **smaller quantity**, **remove** items they can't supply and **add them back** (only the RFQ's own items), and adds their own quotation number. Prices may use thousands separators (`1,200`). |
+| 5. Currency | Supplier | Can quote in another currency; the exchange rate is pre-filled from ERPNext's daily rate and can be changed. |
+| 6. Attach | Supplier | Can attach **their own quotation as a PDF** (optional, up to 10 MB). |
+| 7. Save | Supplier | Saves a **private draft** and comes back later. Purchasing doesn't see drafts. |
+| 8. Review and submit | Supplier | Confirms a summary of what is and isn't quoted, then submits. The reply is locked. |
+| 9. Quotation created | System | A **Draft Supplier Quotation** is created with only the quoted lines and the supplier's PDF attached. A changed exchange rate is noted on its timeline. |
+| 10. Purchasing told | System | The RFQ's creator (and any purchasing mailbox you set) gets an **email** with the items quoted, total, exchange rate and the supplier's PDF. |
+| 11. Compare and order | Purchasing | Standard ERPNext: review and submit the quotation, compare, create the Purchase Order. |
+| 12. Follow up | Supplier | Sees the **purchase order** (delivery and invoicing progress) and **invoices**, downloads **PDFs**, and follows the **linked documents** RFQ › Quotation › Purchase order › Invoice on every page. |
+
+### Rules it enforces
+
+- **Deadline:** quotes close at a set time on the RFQ's Required Date, or as soon as purchasing ticks *Close Supplier Responses*. The server enforces it, whatever the browser shows.
+- **Only the RFQ's items:** item, UOM and warehouse always come from the RFQ; prices and totals are recalculated on the server.
+- **One reply per supplier per RFQ:** sending twice returns the same quotation; two open tabs can't overwrite each other.
+- **Re-open on cancel:** if purchasing cancels or deletes the quotation, the supplier can quote again.
+
+### What suppliers never see
+
+- Other suppliers, their quotations, prices or documents.
+- Internal statuses: quotations only show *Sent*; invoices show no payment status (no Paid, Unpaid, Overdue or outstanding amount); unknown statuses show nothing.
+- Goods receipts, cost centres, price lists, workflow states, hold reasons, the quotation's Terms, or purchasing's own draft quotations.
+- ERPNext's generic print and list APIs: PDFs come only from the portal, in the format you choose or a supplier-safe layout.
+
+### What you control (Supplier Portal Settings)
+
+- Portal on or off (off restores ERPNext's standard supplier pages).
+- The closing time on the Required Date.
+- Who is emailed on submission.
+- The print format for supplier PDFs of orders, invoices and quotations.
+
+---
+
 ## Features
 
 **For suppliers**
@@ -33,18 +76,23 @@ The app changes no Frappe or ERPNext files. Switch it off, or uninstall it, and 
 - **RFQ inbox** at `/rfq`. Each RFQ shows a status: *Unopened*, *Opened*, *Draft saved*, *Submitted*, *Closed* or *Expired*. Open RFQs also show a live countdown to the closing time. The inbox has search and paging.
 - **Quote form** for each RFQ:
   - unit price per item;
-  - quantities, which may be lower than requested, or `0` for items the supplier cannot supply;
+  - quantities, which may be lower than requested;
+  - **Remove** for items the supplier cannot supply, and **Add an item back** to restore them. Only the RFQ's own items can be added; nothing else;
   - the supplier's own quotation number;
-  - notes such as delivery, VAT, validity and payment terms.
+  - prices with thousands separators (`1,200` or `12,500.50`). A comma that is not a thousands separator (`1,5`) is refused rather than guessed;
+  - **their own quotation as a PDF** (optional, one file, up to 10 MB). It can be replaced or removed until submission, and is attached to the Supplier Quotation and to the email to purchasing.
 - **Drafts.** Suppliers can save and come back later. A draft is private to the supplier and is not visible to purchasing.
 - **Review before submitting.** Submitting opens a summary to confirm. Once confirmed, the quote is read-only.
 - **Foreign-currency quotes.** The exchange rate is pre-filled with ERPNext's daily rate and can be changed by the supplier. If they change it, purchasing is told.
 - **My quotations** at `/supplier-quotations`. Clicking an RFQ the supplier has already quoted opens that quotation directly.
+- **Purchase orders** at `/purchase-orders` and **invoices** at `/purchase-invoices`, in the same style: order status in supplier wording (Awaiting delivery, Delivered · invoice pending, Completed), delivered/invoiced progress, items, taxes and totals, links between quotation, order and invoice, and a **Download PDF** button. PDFs (orders, invoices and quotations) come from the portal, in the print format chosen in Supplier Portal Settings or the portal's own supplier layout. Internal states are not shown: quotations only show *Sent*, and invoices show no payment status (Paid, Unpaid, Overdue).
+- **Linked documents** on every RFQ, quotation, order and invoice page: RFQ › Quotation › Purchase order › Invoice, with a count per step (for example `RFQ (1) · Quotation (1) · Purchase order (1) · Invoice (5)`). It follows the item links in both directions (including through goods receipts, which are never shown) and only lists the signed-in supplier's own documents.
 
 **For purchasing**
 
+- **Email on submission** to the RFQ's creator and/or a purchasing mailbox, with the quoted items, total, exchange rate and the supplier's PDF attached.
 - Each submission creates a **Draft Supplier Quotation** containing only the lines the supplier quoted. The supplier's user is recorded as its author.
-- The quotation's terms list any items not quoted, any quantity differences, and any difference from the daily exchange rate.
+- The portal never writes the quotation's **Terms**; that field stays for purchasing. If the supplier's exchange rate differs from ERPNext's daily rate, a comment is added to the quotation's timeline.
 - If purchasing cancels or deletes a portal quotation, the supplier's response re-opens so they can quote again.
 - Comparison and ordering use standard ERPNext: the *Supplier Quotation Comparison* report, then *Create → Purchase Order*.
 
@@ -87,6 +135,9 @@ Open **Supplier Portal Settings** in Desk (System Manager only).
 | Enable supplier portal | Turns the portal on for this site. While it is off, ERPNext's standard `/rfq` and `/supplier-quotations` pages are used. |
 | Quotes close at | The time on each RFQ's **Required Date** when quoting closes, in the System Settings time zone. Default `23:59` (end of the day). |
 | Track opened from | RFQs created before this show no Unopened/Opened status. Set automatically the first time the portal is enabled. |
+| Email the RFQ's creator | On by default. The user who created the RFQ gets an email each time a supplier submits. |
+| Also email | Extra addresses (one per line) that get every submission, for example a purchasing mailbox. |
+| Purchase Order / Purchase Invoice / Supplier Quotation print format | The format used for the supplier's PDF. Leave empty for the portal's supplier layout, which shows only supplier-safe fields. |
 
 Saving the settings with the portal enabled also prepares every existing supplier portal user (see step 4).
 
@@ -98,6 +149,8 @@ In **Portal Settings → Portal Menu**, make sure these items are enabled for th
 |---|---|
 | `/rfq` | Request for Quotations |
 | `/supplier-quotations` | Supplier Quotation |
+| `/purchase-orders` | Purchase Order |
+| `/purchase-invoices` | Purchase Invoice |
 
 ### 3. Email
 
@@ -143,9 +196,9 @@ Submit SQ → compare → PO                                             (standa
 Cancel / delete SQ ────────────────────────────────────────────────▶ Response re-opened for the supplier
 ```
 
-- **Pages.** The app registers a `page_renderer` hook. When the portal is enabled and the visitor is a portal supplier, ERPNext's `/rfq`, `/rfq/<name>`, `/supplier-quotations` and `/supplier-quotations/<name>` routes are served by the app's pages. Everyone else (purchasing staff, guests, sites with the portal off) gets ERPNext's standard pages. Links in ERPNext's RFQ emails keep working unchanged.
+- **Pages.** The app registers a `page_renderer` hook. When the portal is enabled and the visitor is a portal supplier, ERPNext's `/rfq`, `/supplier-quotations`, `/purchase-orders` and `/purchase-invoices` routes (and their `/<name>` pages) are served by the app's pages. Everyone else (purchasing staff, guests, sites with the portal off) gets ERPNext's standard pages. Links in ERPNext's RFQ emails keep working unchanged.
 - **Closing.** An RFQ stops accepting quotes at the closing time on its Required Date, or as soon as purchasing ticks **Close Supplier Responses** on the RFQ. Suppliers can still view a closed RFQ.
-- **Partial quotes.** A quantity of `0`, or a blank quantity, means "not quoted". At least one item must be quoted, and each quoted item needs a price.
+- **Partial quotes.** A removed item (no quantity) is not quoted. At least one item must be quoted, and each quoted item needs a price. Purchase orders and invoices are read-only on the portal; only submitted ones are listed.
 - **Concurrency.**
   - Every save carries a revision number, so a draft open in two tabs cannot silently overwrite itself.
   - Submitting row-locks the RFQ and the response.
@@ -176,7 +229,9 @@ The app adds no parallel purchasing records. Everything ends up in standard ERPN
 | Request for Quotation | `name`, `company`, `docstatus`, `schedule_date` (Required Date), `terms`, `items` (item, qty, UOM, schedule date, description) |
 | Request for Quotation Supplier | `supplier` |
 | Supplier | `supplier_name`, `default_currency`, `default_price_list`, `portal_users` |
-| Supplier Quotation | `supplier`, `company`, `currency`, `conversion_rate`, `quotation_number`, `terms`, `buying_price_list`, `items` (`request_for_quotation`, `material_request`, `warehouse`, `qty`, `rate`) |
+| Supplier Quotation | `supplier`, `company`, `currency`, `conversion_rate`, `quotation_number`, `buying_price_list`, `items` (`request_for_quotation`, `material_request`, `warehouse`, `qty`, `rate`) |
+| Purchase Order (read-only) | `status`, `transaction_date`, `schedule_date`, `per_received`, `per_billed`, `items`, `taxes`, totals, `terms` |
+| Purchase Invoice (read-only) | `status`, `bill_no`, `bill_date`, `posting_date`, `due_date`, `outstanding_amount`, `items`, `taxes`, totals |
 | User | `roles` (Supplier), `default_app` |
 | Currency Exchange / Currency Exchange Settings | daily buying rate, via `erpnext.setup.utils.get_exchange_rate` |
 | Portal Settings, Buying Settings, Email Template, Email Account | configuration only |
@@ -195,15 +250,17 @@ Supplier Quotations are built with ERPNext's own RFQ helpers (`add_items`, `vali
 - Prices, quantities and totals are re-validated and re-calculated on the server. Browser values are never trusted. Item, UOM and warehouse always come from the RFQ row.
 - Suppliers get no Desk access and no read access to Items, Accounts or other suppliers' quotations. The two lookups that need more access, building the quotation and fetching the daily exchange rate, run in a short system context after the supplier has been authorized.
 - ERPNext's one-click "Make Quotation" endpoint is refused for portal suppliers, so the deadline, review and partial-quote rules cannot be bypassed.
-- Endpoints are POST-only. The exchange-rate and open-tracking endpoints are rate-limited.
+- Endpoints are POST-only (the PDF download is GET). The exchange-rate, open-tracking, attachment and PDF endpoints are rate-limited.
+- **Nothing internal reaches the supplier.** While the portal is on, portal suppliers are refused ERPNext's web list API (`frappe.www.list.get_list_data`) for procurement documents, and Frappe's generic `/printview` and `download_pdf` (where any print format, including *Standard*, could be chosen). The internal price list and review fingerprint stay on the server. Purchasing's own draft quotations and the quotation's Terms are never shown. Unknown or internal statuses show no badge.
+- **Attachments** must be real PDFs (checked by content, not just the name) up to 10 MB. Frappe also refuses PDFs with embedded JavaScript. Only files uploaded by the supplier's own users are shown back to them.
+- **Disabled suppliers** see no documents and cannot quote. Their users still get the (empty) portal pages, not ERPNext's.
+- None of this changes anything for staff, customers or other portals, and turning the portal off restores ERPNext's standard behaviour.
 
 ## Known limitations
 
-- VAT, freight, validity and lead time are captured as free-text notes, not separate fields.
-- Suppliers cannot attach files (for example, a PDF quotation) on the portal.
-- Purchasing is not notified automatically when a supplier submits. Use a Notification on *Supplier RFQ Response* or watch Draft Supplier Quotations.
+- Suppliers cannot add free-text notes (VAT, freight, validity, lead time) on the portal; there are no structured fields for these yet. They can put them in their attached PDF.
+- If the letter head's images cannot be fetched by the PDF engine, the portal PDF is produced without the letter head.
 - An RFQ supplier row shows *Received* only once purchasing submits the Supplier Quotation. This is standard ERPNext behaviour.
-- Prices must be entered without thousands separators (`1250`, not `1,250`).
 
 ## Development
 
@@ -224,7 +281,10 @@ The tests create their own suppliers, users, items and RFQ, and roll everything 
 - double-send protection;
 - re-opening after the quotation is cancelled or deleted;
 - foreign-currency notes;
-- falling back to ERPNext's pages when the portal is off.
+- falling back to ERPNext's pages when the portal is off;
+- hidden internals: the web list API and generic print closed to portal suppliers, no price list in the page, unknown statuses, taxes, purchasing's drafts, disabled suppliers, huge list offsets;
+- prices with thousands separators;
+- the PDF attachment (replace, real-PDF check, other suppliers refused) and the email to purchasing.
 
 Run them on any new client site before enabling the portal.
 
@@ -238,12 +298,17 @@ upande_procurement/
 │   ├── api.py                    # supplier endpoints: save, review, submit, exchange rate
 │   ├── status.py                 # inbox rows, statuses, closing rules, open tracking
 │   ├── quotation.py              # builds the Supplier Quotation; re-opens on cancel/delete
+│   ├── documents.py              # purchase order and invoice pages
+│   ├── links.py                  # linked documents: RFQ › Quotation › Order › Invoice
+│   ├── printing.py               # supplier PDFs; closes generic print to portal suppliers
+│   ├── attachments.py            # the supplier's quotation PDF
+│   ├── notify.py                 # email to purchasing on submission
 │   ├── access.py                 # Supplier role and portal landing for portal users
 │   ├── renderer.py               # serves the portal pages on ERPNext's routes
 │   ├── utils.py                  # settings, portal-supplier checks, system context
 │   └── doctype/                  # Supplier Portal Settings, Supplier RFQ Response/Activity
 ├── templates/
-│   ├── pages/supplier_portal/    # rfqs, rfq, quotations, quotation pages
+│   ├── pages/supplier_portal/    # rfqs, rfq, quotations, quotation, orders, order, invoices, invoice
 │   └── includes/supplier_portal/ # rows, form, JS and CSS
 └── tests/test_supplier_portal.py
 ```
@@ -255,11 +320,13 @@ upande_procurement/
 - [x] Automatic Supplier role for portal users
 - [x] Supplier login lands on the portal, not Desk
 - [x] Automated test suite
-- [ ] Notify purchasing on submission
+- [x] Notify purchasing on submission
+- [x] Purchase order and invoice pages
 - [ ] Structured validity, lead time and VAT fields
-- [ ] Supplier file attachments
+- [x] Supplier quotation PDF attachment
 - [ ] Deadline reminder emails
-- [ ] Accept thousands separators in prices
+- [x] Accept thousands separators in prices
+- [x] Supplier-safe PDFs; generic print and web list API closed to portal suppliers
 
 ## License
 
