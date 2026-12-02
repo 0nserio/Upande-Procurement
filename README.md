@@ -90,7 +90,7 @@ The app changes no Frappe or ERPNext files. Switch it off, or uninstall it, and 
 
 **For purchasing**
 
-- **Email on submission** to the RFQ's creator and/or a purchasing mailbox, with the quoted items, total, exchange rate and the supplier's PDF attached.
+- **Email on submission** to the RFQ's creator and/or a purchasing mailbox, with the quoted items, total, exchange rate and the supplier's PDF attached. It needs an outgoing Email Account; if sending fails, the submission still goes through and the error is in *Error Log*.
 - Each submission creates a **Draft Supplier Quotation** containing only the lines the supplier quoted. The supplier's user is recorded as its author.
 - The portal never writes the quotation's **Terms**; that field stays for purchasing. If the supplier's exchange rate differs from ERPNext's daily rate, a comment is added to the quotation's timeline.
 - If purchasing cancels or deletes a portal quotation, the supplier's response re-opens so they can quote again.

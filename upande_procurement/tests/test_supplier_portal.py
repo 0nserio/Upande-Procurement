@@ -11,6 +11,7 @@ run on a client site before the portal is enabled:
 
 import base64
 import json
+from unittest.mock import patch
 
 import frappe
 from frappe.tests import IntegrationTestCase
@@ -476,18 +477,19 @@ class TestSupplierPortal(IntegrationTestCase):
 		response = api._existing(self.rfq.name, self.supplier)
 		self.assertEqual(len(attachments.response_files(response.name)), 1)
 		self.assertEqual(int(response.revision), 0)
-		quotation_name = self.submit(self.body())["quotation"]
+		# Capture the email instead of relying on the site's outgoing email account.
+		with patch("frappe.sendmail") as sendmail:
+			quotation_name = self.submit(self.body())["quotation"]
 		files = attachments.supplier_files("Supplier Quotation", quotation_name, self.supplier)
 		self.assertEqual([f["file_name"] for f in files], ["v2.pdf"])
-		frappe.set_user("Administrator")
-		queued = frappe.get_all(
-			"Email Queue",
-			filters={"reference_doctype": "Supplier Quotation", "reference_name": quotation_name},
-			pluck="name",
+		sendmail.assert_called_once()
+		email = sendmail.call_args.kwargs
+		self.assertEqual(email["recipients"], ["purchasing@example.com"])
+		self.assertEqual(
+			(email["reference_doctype"], email["reference_name"]), ("Supplier Quotation", quotation_name)
 		)
-		self.assertEqual(len(queued), 1)
-		recipients = frappe.get_all("Email Queue Recipient", filters={"parent": queued[0]}, pluck="recipient")
-		self.assertEqual(recipients, ["purchasing@example.com"])
+		self.assertIn(self.rfq.name, email["subject"])
+		self.assertEqual(len(email["attachments"]), 1)
 
 	def test_only_real_pdfs_are_accepted(self):
 		frappe.set_user(self.user)
