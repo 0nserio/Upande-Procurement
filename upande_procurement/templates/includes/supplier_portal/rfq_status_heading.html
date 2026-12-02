@@ -1,0 +1,8 @@
+<style>{% include "templates/includes/supplier_portal/rfq_status.css" %}</style>
+<div class="supplier-rfq-legend" aria-label="{{ _('RFQ status key') }}">
+    {% for key, label in [('unopened','Unopened'),('opened','Opened'),('draft','Draft saved'),('submitted','Submitted'),('closed','Closed'),('expired','Expired')] %}
+    <span class="supplier-rfq-badge" data-state="{{ key }}"><i aria-hidden="true"></i>{{ _(label) }}</span>
+    {% endfor %}
+</div>
+<p class="supplier-rfq-help">{{ _("Responses close at {0} on the Required Date.").format(closing_label) }}</p>
+<script>{% include "templates/includes/supplier_portal/rfq_status.js" %}</script>

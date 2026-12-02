@@ -1,0 +1,25 @@
+{% extends "templates/web.html" %}
+
+{% block title %}{{ title }}{% endblock %}
+
+{% block header %}<h1>{{ title }}</h1>{% endblock %}
+
+{% block page_content %}
+{% include "templates/includes/supplier_portal/rfq_status_heading.html" %}
+<form class="supplier-rfq-search" method="get" action="/rfq" role="search">
+	<input class="form-control" type="search" name="q" value="{{ search | e }}" placeholder="{{ _('Search RFQ number, company or item') }}" aria-label="{{ _('Search RFQs') }}">
+</form>
+<div class="website-list">
+	{% for doc in rows %}
+	{% include "templates/includes/supplier_portal/rfq_status_row.html" %}
+	{% else %}
+	<p class="text-muted">{{ _("No RFQs match your search.") if search else _("You have not been invited to any RFQs yet.") }}</p>
+	{% endfor %}
+</div>
+{% if start or has_more %}
+<nav class="supplier-pagination" aria-label="{{ _('More RFQs') }}">
+	{% if start %}<a class="btn btn-default btn-sm" href="/rfq?start={{ [start - page_length, 0] | max }}{% if search %}&q={{ search | urlencode }}{% endif %}">{{ _("Newer") }}</a>{% endif %}
+	{% if has_more %}<a class="btn btn-default btn-sm" href="/rfq?start={{ start + page_length }}{% if search %}&q={{ search | urlencode }}{% endif %}">{{ _("Older") }}</a>{% endif %}
+</nav>
+{% endif %}
+{% endblock %}

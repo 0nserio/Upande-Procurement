@@ -1,0 +1,25 @@
+<header class="supplier-page-heading">
+  <div><p class="supplier-eyebrow">{{ _("Supplier quotation") }} · {{ doc.company | e }}</p>
+    <h1 class="supplier-name">{{ (doc.supplier_name or doc.supplier) | e }}</h1>
+    <p class="supplier-reference">{{ doc.name | e }} · {{ doc.get_formatted("transaction_date") }}</p>
+  </div>
+  <a class="btn btn-default btn-sm" href="/supplier-quotations">{{ _("All quotations") }}</a>
+</header>
+<div class="supplier-status-row"><p class="supplier-status" data-state="{{ 'closed' if doc.docstatus == 2 else 'submitted' }}">{{ _("Cancelled") if doc.docstatus == 2 else _("Submitted") }}</p></div>
+<p class="supplier-muted">{{ _("Your response is locked. Purchasing reviews and submits the ERP quotation.") }}</p>
+<section class="supplier-fields" aria-label="{{ _('Quotation details') }}">
+  <div><label>{{ _("Quotation number") }}</label><p>{{ (doc.quotation_number or '—') | e }}</p></div>
+  <div><label>{{ _("Currency") }}</label><p>{{ doc.currency | e }}</p></div>
+  <div><label>{{ _("Exchange rate") }}</label><p>1 {{ doc.currency | e }} = {{ doc.conversion_rate }} {{ supplier_quote_company_currency | e }}</p></div>
+</section>
+<div class="supplier-rfq-dates"><span>{{ _("Purchasing status") }}: <strong>{{ doc.status | e }}</strong></span>{% if doc.valid_till %}<span>{{ _("Valid until") }} <strong>{{ doc.get_formatted("valid_till") }}</strong></span>{% endif %}</div>
+{% if supplier_quote_rfqs %}<section class="supplier-sent-quotes"><h2>{{ _("Request for quotation") }}</h2>
+{% for rfq in supplier_quote_rfqs %}<a href="/rfq/{{ rfq | urlencode }}?supplier={{ doc.supplier | urlencode }}">{{ rfq | e }} <span>{{ _("View response") }}</span></a>{% endfor %}</section>{% endif %}
+<section class="supplier-items-section">
+<div class="supplier-section-heading"><h2>{{ _("Quoted items") }}</h2><span>{{ doc.items | length }} {{ _("items") }}</span></div>
+<table class="supplier-item-table"><thead><tr><th class="supplier-index">#</th><th>{{ _("Item") }}</th><th class="supplier-quantity">{{ _("Qty") }}</th><th class="supplier-price">{{ _("Unit price") }}</th><th class="supplier-amount-column">{{ _("Amount") }}</th></tr></thead><tbody>
+{% for item in doc.items %}<tr><td class="supplier-index">{{ loop.index }}</td><td class="supplier-item-info"><span class="supplier-item-name">{{ (item.item_name or item.item_code) | e }}</span><details class="supplier-item-details"><summary>{{ _("Details") }}</summary><p class="supplier-muted">{{ item.item_code | e }}</p><div>{{ item.description }}</div></details></td><td class="supplier-quantity"><span class="supplier-mobile-label">{{ _("Qty") }}</span>{{ item.get_formatted("qty") }}<small class="supplier-uom">{{ item.uom | e }}</small></td><td class="supplier-price"><span class="supplier-mobile-label">{{ _("Unit price") }}</span>{{ item.get_formatted("rate", doc) }}</td><td class="supplier-amount-column"><span class="supplier-mobile-label">{{ _("Amount") }}</span>{{ item.get_formatted("amount", doc) }}</td></tr>{% endfor %}
+</tbody></table>
+<div class="supplier-totals"><div><span>{{ _("Item total") }}</span><strong>{{ doc.get_formatted("total") }}</strong></div><div><span>{{ _("Grand total") }}</span><strong>{{ doc.get_formatted("grand_total") }}</strong></div></div>
+</section>
+{% if doc.terms %}<details class="supplier-terms"><summary>{{ _("Terms & notes") }}</summary><div>{{ doc.terms }}</div></details>{% endif %}

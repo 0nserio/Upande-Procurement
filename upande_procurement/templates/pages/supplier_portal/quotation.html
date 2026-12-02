@@ -1,0 +1,14 @@
+{% extends "templates/web.html" %}
+
+{% block title %}{{ title }}{% endblock %}
+
+{% block style %}
+{{ super() }}
+<style>{% include "templates/includes/supplier_portal/rfq_supplier_space.css" %}{% include "templates/includes/supplier_portal/rfq_status.css" %}</style>
+{% endblock %}
+
+{% block breadcrumbs %}{% endblock %}
+
+{% block page_container %}
+<main class="supplier-portal-shell">{% include "templates/includes/supplier_portal/supplier_quote_space.html" %}</main>
+{% endblock %}

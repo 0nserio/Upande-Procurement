@@ -1,0 +1,89 @@
+{
+ "allow_rename": 0,
+ "autoname": "hash",
+ "creation": "2026-12-02 10:00:00.000000",
+ "custom": 0,
+ "description": "When a supplier first and last opened an RFQ on the supplier portal. One per RFQ and supplier.",
+ "doctype": "DocType",
+ "editable_grid": 1,
+ "engine": "InnoDB",
+ "field_order": [
+  "rfq",
+  "supplier",
+  "first_opened_at",
+  "last_opened_at",
+  "first_opened_by",
+  "last_opened_by"
+ ],
+ "fields": [
+  {
+   "fieldname": "rfq",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "label": "Request for Quotation",
+   "options": "Request for Quotation",
+   "read_only": 1,
+   "reqd": 1,
+   "search_index": 1
+  },
+  {
+   "fieldname": "supplier",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "label": "Supplier",
+   "options": "Supplier",
+   "read_only": 1,
+   "reqd": 1,
+   "search_index": 1
+  },
+  {
+   "fieldname": "first_opened_at",
+   "fieldtype": "Datetime",
+   "label": "First Opened At",
+   "read_only": 1
+  },
+  {
+   "fieldname": "last_opened_at",
+   "fieldtype": "Datetime",
+   "label": "Last Opened At",
+   "read_only": 1
+  },
+  {
+   "fieldname": "first_opened_by",
+   "fieldtype": "Link",
+   "label": "First Opened By",
+   "options": "User",
+   "read_only": 1
+  },
+  {
+   "fieldname": "last_opened_by",
+   "fieldtype": "Link",
+   "label": "Last Opened By",
+   "options": "User",
+   "read_only": 1
+  }
+ ],
+ "grid_page_length": 50,
+ "modified": "2026-12-02 10:00:00.000000",
+ "module": "Supplier Portal",
+ "name": "Supplier RFQ Activity",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "create": 1,
+   "delete": 1,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "System Manager",
+   "share": 1,
+   "write": 1
+  }
+ ],
+ "row_format": "Dynamic",
+ "rows_threshold_for_grid_search": 20,
+ "sort_field": "creation",
+ "sort_order": "DESC"
+}

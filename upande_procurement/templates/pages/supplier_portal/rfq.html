@@ -1,0 +1,42 @@
+{% extends "templates/web.html" %}
+
+{% block title %}{{ title }}{% endblock %}
+
+{% block style %}
+{{ super() }}
+<style>{% include "templates/includes/supplier_portal/rfq_supplier_space.css" %}{% include "templates/includes/supplier_portal/rfq_status.css" %}</style>
+{% endblock %}
+
+{% block header %}
+<p class="supplier-eyebrow">{{ _("Supplier quotation") }} · {{ doc.company | e }}</p>
+<h1 class="supplier-name">{{ supplier_display_name | e }}</h1>
+<p class="supplier-reference">{{ doc.name | e }} <span>· {{ doc.get_formatted("transaction_date") }}</span></p>
+{% endblock %}
+
+{% block header_actions %}
+{% if doc.items and supplier_response.can_edit %}
+<button id="save-supplier-draft" class="btn btn-default btn-sm" type="button" data-supplier-action="save">{{ _("Save") }}</button>
+<button id="review-supplier-response" class="btn btn-primary btn-sm" type="button" data-supplier-action="review">{{ _("Submit") }}</button>
+{% endif %}
+{% endblock %}
+
+{% block breadcrumbs %}{% endblock %}
+
+{% block page_container %}
+<main class="supplier-portal-shell">
+	<header class="supplier-page-heading">
+		<div>{{ self.header() }}</div>
+		<div class="supplier-page-actions">{{ self.header_actions() }}</div>
+	</header>
+	{{ self.page_content() }}
+</main>
+{% endblock %}
+
+{% block page_content %}
+{% include "templates/includes/supplier_portal/rfq_supplier_space.html" %}
+{% endblock %}
+
+{% block script %}
+<script>{% include "templates/includes/supplier_portal/rfq_draft.js" %}</script>
+<script>{% include "templates/includes/supplier_portal/rfq_status.js" %}</script>
+{% endblock %}

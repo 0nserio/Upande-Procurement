@@ -1,0 +1,60 @@
+{
+ "actions": [],
+ "creation": "2026-12-02 10:00:00.000000",
+ "description": "Turns the supplier quotation portal on for this site and sets when RFQs close to suppliers.",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "enabled",
+  "closing_time",
+  "column_break_close",
+  "track_opened_from"
+ ],
+ "fields": [
+  {
+   "default": "0",
+   "description": "While this is off, ERPNext's standard /rfq and /supplier-quotations pages are used.",
+   "fieldname": "enabled",
+   "fieldtype": "Check",
+   "label": "Enable supplier portal"
+  },
+  {
+   "default": "23:59:59",
+   "description": "Suppliers can quote until this time on the RFQ's Required Date, in the System Settings time zone.",
+   "fieldname": "closing_time",
+   "fieldtype": "Time",
+   "label": "Quotes close at",
+   "reqd": 1
+  },
+  {
+   "fieldname": "column_break_close",
+   "fieldtype": "Column Break"
+  },
+  {
+   "description": "RFQs created before this show no Unopened/Opened status. Set automatically when the portal is first enabled.",
+   "fieldname": "track_opened_from",
+   "fieldtype": "Datetime",
+   "label": "Track opened from"
+  }
+ ],
+ "issingle": 1,
+ "modified": "2026-12-02 10:00:00.000000",
+ "module": "Supplier Portal",
+ "name": "Supplier Portal Settings",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "create": 1,
+   "email": 1,
+   "print": 1,
+   "read": 1,
+   "role": "System Manager",
+   "share": 1,
+   "write": 1
+  }
+ ],
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "states": [],
+ "track_changes": 1
+}

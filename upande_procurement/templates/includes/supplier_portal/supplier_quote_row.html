@@ -1,0 +1,6 @@
+<div class="web-list-item transaction-list-item supplier-rfq-card">
+<div class="supplier-rfq-card-main"><strong>{{ doc.name | e }}</strong><span class="supplier-rfq-preview">{{ doc.items_preview | e }}</span><span class="supplier-rfq-company">{{ doc.date_label | e }}</span></div>
+<div class="supplier-rfq-card-dates"><strong>{{ doc.total_label | e }}</strong><small>{{ _("Purchasing") }}: {{ doc.status | e }}</small></div>
+<div class="supplier-rfq-card-status"><span class="supplier-rfq-badge" data-state="submitted"><i aria-hidden="true"></i>{{ _("Submitted") }}</span></div>
+<a class="transaction-item-link" href="/supplier-quotations/{{ doc.name | urlencode }}" aria-label="{{ _('View quotation') }} {{ doc.name | e }}">{{ _("View quotation") }}</a>
+</div>

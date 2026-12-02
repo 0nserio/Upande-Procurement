@@ -1,0 +1,22 @@
+{% extends "templates/web.html" %}
+
+{% block title %}{{ title }}{% endblock %}
+
+{% block header %}<h1>{{ title }}</h1>{% endblock %}
+
+{% block page_content %}
+{% include "templates/includes/supplier_portal/supplier_quote_heading.html" %}
+<div class="website-list">
+	{% for doc in rows %}
+	{% include "templates/includes/supplier_portal/supplier_quote_row.html" %}
+	{% else %}
+	<p class="text-muted">{{ _("You have not submitted any quotations yet.") }}</p>
+	{% endfor %}
+</div>
+{% if start or has_more %}
+<nav class="supplier-pagination" aria-label="{{ _('More quotations') }}">
+	{% if start %}<a class="btn btn-default btn-sm" href="/supplier-quotations?start={{ [start - page_length, 0] | max }}">{{ _("Newer") }}</a>{% endif %}
+	{% if has_more %}<a class="btn btn-default btn-sm" href="/supplier-quotations?start={{ start + page_length }}">{{ _("Older") }}</a>{% endif %}
+</nav>
+{% endif %}
+{% endblock %}

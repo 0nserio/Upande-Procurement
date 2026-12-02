@@ -1,0 +1,38 @@
+.supplier-rfq-legend { display:flex; flex-wrap:wrap; gap:10px 18px; padding:0 0 10px; }
+.supplier-rfq-badge { --rfq-status-color:#94a3b8; display:inline-flex; align-items:center; gap:7px; font-size:12px; color:var(--rfq-status-color); white-space:nowrap; font-weight:500; }
+.supplier-rfq-badge i { width:7px; height:7px; border-radius:50%; background:var(--rfq-status-color); flex-shrink:0; }
+.supplier-rfq-badge[data-state="unopened"] { --rfq-status-color:#d43838; }
+.supplier-rfq-badge[data-state="opened"] { --rfq-status-color:#2563b5; }
+.supplier-rfq-badge[data-state="draft"] { --rfq-status-color:#a46906; }
+.supplier-rfq-badge[data-state="submitted"] { --rfq-status-color:#24805a; }
+.supplier-rfq-badge[data-state="closed"] { --rfq-status-color:#667085; }
+.supplier-rfq-badge[data-state="expired"] { --rfq-status-color:#8050b2; }
+.supplier-status[data-state="unopened"] { color:#d43838; }
+.supplier-status[data-state="opened"] { color:#2563b5; }
+.supplier-status[data-state="draft"] { color:#a46906; }
+.supplier-status[data-state="submitted"] { color:#24805a; }
+.supplier-status[data-state="closed"] { color:#667085; }
+.supplier-status[data-state="expired"] { color:#8050b2; }
+.supplier-status[data-state="not-tracked"] { color:#94a3b8; }
+.supplier-status[data-state]::before { background:currentColor; }
+.supplier-rfq-help { font-size:12px; color:#78828b; margin:0 0 12px; }
+.supplier-rfq-card.web-list-item { display:grid; grid-template-columns:minmax(0,1fr) minmax(190px,.7fr) 130px; align-items:center; column-gap:18px; position:relative; padding:16px 12px; border-bottom:1px solid #e7ebef; }
+.supplier-rfq-card-main { display:flex; flex-direction:column; gap:5px; min-width:0; }
+.supplier-rfq-card-main strong { font-size:13px; color:#273c4b; }
+.supplier-rfq-preview { font-size:12px; color:#50616e; overflow-wrap:anywhere; }
+.supplier-rfq-company { font-size:11px; color:#7b8791; }
+.supplier-rfq-card-dates { display:flex; flex-direction:column; gap:4px; font-size:11px; color:#586875; }
+.supplier-rfq-card-dates b { font-weight:500; color:#455764; margin-right:5px; }
+.supplier-rfq-card-status { display:flex; flex-direction:column; gap:6px; align-items:flex-start; }
+.supplier-rfq-card-status small { font-size:10px; color:#78828b; }
+.supplier-rfq-deadline { color:#727e89; font-size:11px; }
+.supplier-rfq-card .transaction-item-link { position:absolute; inset:0; z-index:1; font-size:0; }
+.supplier-rfq-card:hover { background:#f7f9fb; }
+.supplier-rfq-dates { display:flex; flex-wrap:wrap; gap:6px 18px; font-size:12px; color:#687582; margin:0 0 14px; }
+@media(max-width:700px){
+ .supplier-rfq-card.web-list-item { grid-template-columns:minmax(0,1fr) auto; gap:10px; padding:14px 0; }
+ .supplier-rfq-card-main { grid-column:1/-1; }
+ .supplier-rfq-card-dates { grid-column:1; }
+ .supplier-rfq-card-status { grid-column:2; }
+ .supplier-rfq-legend { gap:8px 13px; }
+}

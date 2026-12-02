@@ -1,0 +1,22 @@
+{% set state = doc.portal_status %}
+<div class="web-list-item transaction-list-item supplier-rfq-card" data-rfq="{{ doc.name | e }}" data-supplier="{{ doc.supplier | e }}" data-availability="{{ state.availability }}" data-response="{{ state.response_key }}">
+    <div class="supplier-rfq-card-main">
+        <strong>{{ doc.name | e }}</strong>
+        <span class="supplier-rfq-preview">{{ doc.items_preview | e }}</span>
+        <span class="supplier-rfq-company">{{ doc.supplier_display_name | e }} · {{ doc.company | e }} · {{ doc.item_count }} {{ _("items") }}</span>
+    </div>
+    <div class="supplier-rfq-card-dates">
+        <span><b>{{ _("Required by") }}</b> {{ state.required_by }}</span>
+        <span><b>{{ _("Reply by") }}</b> {{ state.reply_by }}</span>
+        {% if state.response_key != "submitted" %}<small class="supplier-rfq-deadline"{% if state.deadline_iso %} data-rfq-deadline="{{ state.deadline_iso }}"{% endif %}>{{ state.remaining }}</small>{% endif %}
+    </div>
+    <div class="supplier-rfq-card-status">
+        <span class="supplier-rfq-badge" data-state="{{ state.key }}" title="{{ state.tracking_note | e }}"><i aria-hidden="true"></i><span data-rfq-status-label>{{ state.label }}</span></span>
+        {% if state.availability != 'open' %}<small>{{ _("Response") }}: {{ state.response_label }}</small>{% endif %}
+    </div>
+    {% if doc.quotation %}
+    <a class="transaction-item-link" href="/supplier-quotations/{{ doc.quotation | urlencode }}" aria-label="{{ _('View quotation') }} {{ doc.quotation | e }}">{{ _("View quotation") }}</a>
+    {% else %}
+    <a class="transaction-item-link" href="/rfq/{{ doc.name | urlencode }}?supplier={{ doc.supplier | urlencode }}" aria-label="{{ _('Open RFQ') }} {{ doc.name | e }}">{{ _("Open RFQ") }}</a>
+    {% endif %}
+</div>

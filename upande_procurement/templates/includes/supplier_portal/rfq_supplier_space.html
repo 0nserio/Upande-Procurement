@@ -1,0 +1,99 @@
+<div class="supplier-status-row">
+    <p id="supplier-response-status" role="status" class="supplier-status" data-state="{{ supplier_response.rfq_status.key }}"></p>
+    {% if supplier_response.quotation %}<a href="/supplier-quotations/{{ supplier_response.quotation | urlencode }}">{{ _("View quotation") }}</a>{% endif %}
+</div>
+{% set rfq_status = supplier_response.rfq_status %}
+<div class="supplier-rfq-dates" data-availability="{{ rfq_status.availability }}" data-response="{{ rfq_status.response_key }}">
+    <span>{{ _("Required by") }} <strong>{{ rfq_status.required_by }}</strong></span>
+    <span>{{ _("Closes") }} <strong>{{ rfq_status.reply_by }}</strong></span>
+    {% if rfq_status.response_key != "submitted" %}<span class="supplier-rfq-deadline"{% if rfq_status.deadline_iso %} data-rfq-deadline="{{ rfq_status.deadline_iso }}"{% endif %}>{{ rfq_status.remaining }}</span>{% endif %}
+</div>
+
+<section class="supplier-fields" aria-label="{{ _('Quotation details') }}">
+    <div class="form-group">
+        <label for="supplier-quotation-number">{{ _("Quotation number") }}</label>
+        <input id="supplier-quotation-number" class="form-control" type="text" maxlength="140" placeholder="{{ _('Your reference') }}">
+    </div>
+    <div class="form-group">
+        <label for="supplier-quotation-currency">{{ _("Currency") }}</label>
+        <select id="supplier-quotation-currency" class="form-control">
+        {% for currency in supplier_response.currencies %}<option value="{{ currency | e }}">{{ currency | e }}</option>{% endfor %}
+        </select>
+    </div>
+    <div class="form-group">
+        <label for="supplier-exchange-rate">{{ _("Exchange rate") }}</label>
+        <input id="supplier-exchange-rate" class="form-control" type="text" inputmode="decimal" aria-describedby="supplier-exchange-rate-help">
+        <small id="supplier-exchange-rate-help" class="supplier-muted"></small>
+    </div>
+</section>
+
+{% if supplier_terms_present %}
+<details class="supplier-terms">
+    <summary>{{ _("Terms & delivery") }}</summary>
+    <div id="supplier-buyer-terms">{{ supplier_response.buyer_terms }}</div>
+</details>
+{% endif %}
+
+<section class="supplier-items-section" aria-label="{{ _('Requested items') }}">
+    <div class="supplier-section-heading"><h2>{{ _("Requested items") }}</h2><span id="supplier-quoted-count">{{ doc.items | length }} {{ _("items") }}</span></div>
+    {% if supplier_response.can_edit %}<p class="supplier-muted supplier-items-hint">{{ _("You can offer part of a quantity, or enter 0 for items you can't supply.") }}</p>{% endif %}
+    <table class="supplier-item-table">
+        <thead><tr>
+            <th scope="col" class="supplier-index">#</th>
+            <th scope="col">{{ _("Item") }}</th>
+            <th scope="col" class="supplier-quantity">{{ _("Qty") }}</th>
+            <th scope="col" class="supplier-price">{{ _("Unit price") }}</th>
+            <th scope="col" class="supplier-amount-column">{{ _("Amount") }}</th>
+        </tr></thead>
+        <tbody class="rfq-items">
+        {% for item in doc.items %}
+            <tr class="rfq-item" data-idx="{{ item.idx }}" data-requested="{{ item.qty }}">
+                <td class="supplier-index"><span class="supplier-item-number">{{ loop.index }}</span></td>
+                <td class="supplier-item-info">
+                    <span class="supplier-item-name">{{ (item.item_name or item.item_code) | trim | e }}</span>
+                    <details class="supplier-item-details"><summary>{{ _("Details") }}</summary>
+                        <p class="supplier-muted">{{ item.item_code | e }}{% if item.schedule_date %} · {{ _("Required by") }} {{ item.get_formatted("schedule_date") }}{% endif %}</p>
+                        <div>{{ item.description }}</div>
+                    </details>
+                </td>
+                <td class="supplier-quantity">
+                    <label class="supplier-mobile-label" for="supplier-qty-{{ item.idx }}">{{ _("Qty") }}</label>
+                    <input id="supplier-qty-{{ item.idx }}" type="text" class="form-control text-right rfq-qty" value="{{ item.qty }}" data-idx="{{ item.idx }}" aria-label="{{ _('Quantity for') }} {{ item.item_name | e }}">
+                    <small class="supplier-uom">{{ item.uom | e }}</small>
+                    <small class="supplier-requested" data-idx="{{ item.idx }}" hidden>{{ _("Requested") }} {{ item.get_formatted("qty") }}</small>
+                </td>
+                <td class="supplier-price">
+                    <label class="supplier-mobile-label" for="supplier-rate-{{ item.idx }}">{{ _("Unit price") }}</label>
+                    <input id="supplier-rate-{{ item.idx }}" type="text" class="form-control text-right rfq-rate" value="" data-idx="{{ item.idx }}" aria-label="{{ _('Unit price for') }} {{ item.item_name | e }}">
+                </td>
+                <td class="supplier-amount-column">
+                    <span class="supplier-mobile-label">{{ _("Amount") }}</span>
+                    <span class="supplier-quote-currency">{{ supplier_response.currency | e }}</span> <span class="rfq-amount" data-idx="{{ item.idx }}">—</span>
+                </td>
+            </tr>
+        {% endfor %}
+        </tbody>
+    </table>
+    <div class="supplier-totals">
+        <div><span>{{ _("Item total") }}</span><strong><span class="supplier-quote-total-currency">{{ supplier_response.currency | e }}</span> <span class="tax-grand-total">0.00</span></strong></div>
+        <p id="supplier-company-total" class="supplier-muted"></p>
+    </div>
+</section>
+
+<section class="supplier-notes">
+    <label for="supplier-notes">{{ _("Your notes") }}</label>
+    <textarea id="supplier-notes" class="form-control terms-feedback" rows="3" placeholder="{{ _('Delivery, VAT, warranty or other details') }}"></textarea>
+</section>
+{% if doc.items and supplier_response.can_edit %}
+<div class="supplier-bottom-actions">
+    <button class="btn btn-default btn-sm" type="button" data-supplier-action="save">{{ _("Save") }}</button>
+    <button class="btn btn-primary btn-sm" type="button" data-supplier-action="review">{{ _("Submit") }}</button>
+</div>
+{% endif %}
+
+{% if doc.rfq_links %}
+<section class="supplier-sent-quotes">
+    <h2>{{ _("Your quotation") }}</h2>
+    {% for quotation in doc.rfq_links %}<a href="/supplier-quotations/{{ quotation.name | urlencode }}"><span>{{ quotation.name | e }}</span><span class="supplier-muted">{{ quotation.status | e }} · {{ quotation.transaction_date }}</span></a>{% endfor %}
+</section>
+{% endif %}
