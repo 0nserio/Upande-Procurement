@@ -28,7 +28,11 @@ override_whitelisted_methods = {
 	"frappe.www.list.get_list_data": "upande_procurement.supplier_portal.access.get_list_data",
 }
 
-# Closes /printview and download_pdf (any print format) to portal suppliers; they use the portal's PDFs.
+# Takes Purchase Orders / Purchase Invoices out of a portal supplier's menu.
+update_website_context = ["upande_procurement.supplier_portal.renderer.hide_internal_menu_items"]
+
+# Closes /printview and download_pdf (any print format), and ERPNext's order and invoice pages,
+# to portal suppliers; they only get their quotation PDF from the portal.
 has_website_permission = {
 	doctype: "upande_procurement.supplier_portal.printing.generic_print_allowed"
 	for doctype in ("Purchase Order", "Purchase Invoice", "Supplier Quotation")

@@ -1,54 +1,14 @@
-"""Supplier views of their Purchase Orders and Purchase Invoices, styled like the quotation pages."""
+"""The supplier's quotations: which ones they may see, and what their quotation PDF shows.
 
-from urllib.parse import quote
+Purchase orders and invoices are deliberately not part of the portal: what happens after a
+quotation is purchasing's internal business.
+"""
 
 import frappe
 from frappe import _
-from frappe.utils import cint, flt, fmt_money, formatdate
+from frappe.utils import flt, fmt_money
 
-from upande_procurement.supplier_portal.links import document_chain
-from upande_procurement.supplier_portal.printing import pdf_url
-from upande_procurement.supplier_portal.utils import RESPONSE_DOCTYPE, page_start, portal_suppliers
-
-PAGE_LENGTH = 20
-
-# ERPNext status -> (badge colour key from rfq_status.css, wording a supplier understands).
-# A status that is not listed here shows no badge at all, so new or custom states never leak.
-STATUS = {
-	"Purchase Order": {
-		"To Receive and Bill": ("opened", "Awaiting delivery"),
-		"To Receive": ("opened", "Awaiting delivery"),
-		# Advance payment is the buyer's business; to the supplier the order is simply open.
-		"To Pay": ("opened", "Awaiting delivery"),
-		"To Bill": ("draft", "Delivered · invoice pending"),
-		"Delivered": ("submitted", "Delivered"),
-		"Completed": ("submitted", "Completed"),
-		"On Hold": ("expired", "On hold"),
-		"Closed": ("closed", "Closed"),
-		"Cancelled": ("closed", "Cancelled"),
-	},
-	# Payment state (Paid, Unpaid, Overdue...) is internal to accounts and is not shown.
-	"Purchase Invoice": {
-		"Return": ("closed", "Return"),
-		"Debit Note Issued": ("closed", "Debit note issued"),
-		"Cancelled": ("closed", "Cancelled"),
-	},
-}
-
-ROUTES = {"Purchase Order": "purchase-orders", "Purchase Invoice": "purchase-invoices"}
-
-
-def badge(doctype, status, docstatus=1):
-	if docstatus == 2:
-		status = "Cancelled"
-	if status not in STATUS[doctype]:
-		return None, ""
-	state, label = STATUS[doctype][status]
-	return state, _(label)
-
-
-def document_url(doctype, name):
-	return f"/{ROUTES[doctype]}/{quote(name, safe='')}"
+from upande_procurement.supplier_portal.utils import RESPONSE_DOCTYPE, portal_suppliers
 
 
 def portal_quotation_names(names):
@@ -94,7 +54,7 @@ def tax_rows(doc):
 	return rows
 
 
-def item_rows(doc, delivered=False):
+def item_rows(doc):
 	return [
 		frappe._dict(
 			number=row.idx,
@@ -105,9 +65,6 @@ def item_rows(doc, delivered=False):
 			uom=row.uom,
 			rate=row.get_formatted("rate", doc),
 			amount=row.get_formatted("amount", doc),
-			note=_("Delivered {0}").format(row.get_formatted("received_qty"))
-			if delivered and flt(row.get("received_qty"))
-			else "",
 		)
 		for row in doc.items
 	]
@@ -142,133 +99,3 @@ def quotation_context(context, doc):
 	context.items = item_rows(doc)
 	context.totals = total_rows(doc)
 	context.terms = None
-
-
-def _previews(doctype, names):
-	items = {}
-	if names:
-		for row in frappe.get_all(
-			doctype + " Item",
-			filters={"parent": ["in", names], "parenttype": doctype},
-			fields=["parent", "item_name"],
-			order_by="parent, idx",
-			ignore_permissions=True,
-		):
-			items.setdefault(row.parent, []).append(row.item_name)
-	result = {}
-	for name in names:
-		labels = [label for label in items.get(name, []) if label]
-		result[name] = ", ".join(labels[:3]) + (f" +{len(labels) - 3}" if len(labels) > 3 else "")
-	return result
-
-
-def list_rows(doctype, start=0):
-	"""Submitted documents for the signed-in supplier, newest first, shaped for document_row.html."""
-	suppliers = portal_suppliers()
-	if not suppliers:
-		return [], False
-	start = page_start(start)
-	date_field = "transaction_date" if doctype == "Purchase Order" else "posting_date"
-	fields = ["name", "supplier", "status", "docstatus", "currency", "grand_total", date_field]
-	if doctype == "Purchase Order":
-		fields += ["schedule_date", "per_received", "per_billed"]
-	else:
-		fields += ["due_date", "bill_no"]
-	rows = frappe.get_all(
-		doctype,
-		filters={"supplier": ["in", suppliers], "docstatus": 1},
-		fields=fields,
-		order_by=f"{date_field} desc, creation desc",
-		start=start,
-		page_length=PAGE_LENGTH + 1,
-		ignore_permissions=True,
-	)
-	has_more = len(rows) > PAGE_LENGTH
-	rows = rows[:PAGE_LENGTH]
-	previews = _previews(doctype, [row.name for row in rows])
-	result = []
-	for row in rows:
-		state, label = badge(doctype, row.status, row.docstatus)
-		if doctype == "Purchase Order":
-			subline = _("Ordered {0}").format(formatdate(row.transaction_date))
-			dates = [(_("Deliver by"), formatdate(row.schedule_date) if row.schedule_date else "—")]
-			extra = _("Delivered {0}% · Invoiced {1}%").format(
-				cint(flt(row.per_received)), cint(flt(row.per_billed))
-			)
-		else:
-			subline = (
-				_("Your invoice {0}").format(row.bill_no) if row.bill_no else formatdate(row.posting_date)
-			)
-			dates = [
-				(_("Invoice date"), formatdate(row.posting_date)),
-				(_("Due"), formatdate(row.due_date) if row.due_date else "—"),
-			]
-			extra = ""
-		result.append(
-			frappe._dict(
-				name=row.name,
-				url=document_url(doctype, row.name),
-				preview=previews.get(row.name, ""),
-				subline=subline,
-				total=fmt_money(row.grand_total, currency=row.currency),
-				dates=dates,
-				badge_state=state,
-				badge_label=label,
-				extra=extra,
-			)
-		)
-	return result, has_more
-
-
-def get_document(doctype, name):
-	"""The supplier's own submitted (or cancelled) document, or Not Permitted."""
-	if not isinstance(name, str) or not frappe.db.exists(doctype, name):
-		raise frappe.PageDoesNotExistError
-	doc = frappe.get_doc(doctype, name)
-	if doc.supplier not in portal_suppliers() or doc.docstatus not in (1, 2):
-		frappe.throw(_("Not Permitted"), frappe.PermissionError)
-	return doc
-
-
-def document_context(context, doctype, name):
-	doc = get_document(doctype, name)
-	state, label = badge(doctype, doc.status, doc.docstatus)
-	context.doc = doc
-	context.badge_state, context.badge_label = state, label
-	context.pdf_url = pdf_url(doctype, doc.name)
-	context.list_route = "/" + ROUTES[doctype]
-	if doctype == "Purchase Order":
-		context.kind_label = _("Purchase order")
-		context.list_label = _("All orders")
-		context.date_label = doc.get_formatted("transaction_date")
-		context.fields = [
-			(_("Order date"), doc.get_formatted("transaction_date")),
-			(_("Deliver by"), doc.get_formatted("schedule_date") if doc.schedule_date else "—"),
-			(_("Currency"), doc.currency),
-		]
-		context.progress = [
-			(_("Delivered"), cint(flt(doc.per_received))),
-			(_("Invoiced"), cint(flt(doc.per_billed))),
-		]
-		context.terms = doc.terms
-	else:
-		context.kind_label = _("Debit note") if doc.is_return else _("Purchase invoice")
-		context.list_label = _("All invoices")
-		context.date_label = doc.get_formatted("posting_date")
-		context.fields = [
-			(_("Your invoice no."), doc.bill_no or "—"),
-			(
-				_("Invoice date"),
-				doc.get_formatted("bill_date") if doc.bill_date else doc.get_formatted("posting_date"),
-			),
-			(_("Due date"), doc.get_formatted("due_date") if doc.due_date else "—"),
-		]
-		context.progress = []
-		context.terms = None
-	context.linked_documents = document_chain(doctype, doc.name, doc.supplier)
-	context.items = item_rows(doc, delivered=doctype == "Purchase Order")
-	context.totals = total_rows(doc)
-	context.title = doc.name
-	context.show_sidebar = True
-	context.no_cache = 1
-	context.supplier_display_name = doc.supplier_name or doc.supplier

@@ -24,6 +24,7 @@ from upande_procurement.supplier_portal import (
 	documents,
 	printing,
 	quotation,
+	renderer,
 	status,
 )
 from upande_procurement.supplier_portal.access import has_app_permission
@@ -194,14 +195,14 @@ class TestSupplierPortal(IntegrationTestCase):
 			frappe.PermissionError, quotation.native_create_supplier_quotation, json.dumps(self.body())
 		)
 
-	def test_order_and_invoice_routes_use_portal_pages(self):
+	def test_order_and_invoice_routes_are_closed_to_portal_suppliers(self):
 		frappe.set_user(self.user)
-		self.assertEqual(portal_page_for("Purchase Order"), "supplier_portal/orders")
-		self.assertEqual(portal_page_for("Purchase Invoice"), "supplier_portal/invoices")
+		self.assertEqual(portal_page_for("Purchase Order"), "supplier_portal/closed")
+		self.assertEqual(portal_page_for("Purchase Invoice"), "supplier_portal/closed")
 		frappe.form_dict.doctype = "Purchase Order"
-		self.assertEqual(portal_page_for("order"), "supplier_portal/order")
+		self.assertEqual(portal_page_for("order"), "supplier_portal/closed")
 		frappe.form_dict.doctype = "Purchase Invoice"
-		self.assertEqual(portal_page_for("order"), "supplier_portal/invoice")
+		self.assertEqual(portal_page_for("order"), "supplier_portal/closed")
 		frappe.form_dict.doctype = "Sales Order"
 		self.assertIsNone(portal_page_for("order"))
 		frappe.form_dict.pop("doctype", None)
@@ -249,7 +250,7 @@ class TestSupplierPortal(IntegrationTestCase):
 		self.assertEqual(from_rfq["Request for Quotation"], [self.rfq.name])
 		self.assertEqual(from_rfq["Supplier Quotation"], [mine])
 		self.assertNotIn(theirs, from_rfq["Supplier Quotation"])
-		self.assertEqual(from_rfq["Purchase Order"], [])
+		self.assertEqual(set(from_rfq), {"Request for Quotation", "Supplier Quotation"})
 		from_sq = document_chain("Supplier Quotation", mine, self.supplier)
 		self.assertEqual(names(from_sq)["Request for Quotation"], [self.rfq.name])
 		current = [d for stage in from_sq for d in stage.docs if d.current]
@@ -381,10 +382,18 @@ class TestSupplierPortal(IntegrationTestCase):
 			[key for key in context["body"] if key.startswith("_") or key == "buying_price_list"]
 		)
 
-	def test_unknown_and_advance_payment_statuses_are_not_shown(self):
-		self.assertEqual(documents.badge("Purchase Order", "To Pay")[1], "Awaiting delivery")
-		self.assertEqual(documents.badge("Purchase Order", "Some Custom State"), (None, ""))
-		self.assertEqual(documents.badge("Purchase Invoice", "Unpaid"), (None, ""))
+	def test_order_and_invoice_menu_items_are_hidden_from_portal_suppliers(self):
+		menu = [
+			{"route": "/rfq", "reference_doctype": "Request for Quotation"},
+			{"route": "/supplier-quotations", "reference_doctype": "Supplier Quotation"},
+			{"route": "/purchase-orders", "reference_doctype": "Purchase Order"},
+			{"route": "/purchase-invoices", "reference_doctype": "Purchase Invoice"},
+		]
+		frappe.set_user(self.user)
+		kept = renderer.hide_internal_menu_items(frappe._dict(sidebar_items=menu))["sidebar_items"]
+		self.assertEqual([item["route"] for item in kept], ["/rfq", "/supplier-quotations"])
+		frappe.set_user("Administrator")
+		self.assertIsNone(renderer.hide_internal_menu_items(frappe._dict(sidebar_items=menu)))
 
 	def test_taxes_show_deductions_and_skip_valuation_only_charges(self):
 		doc = frappe._dict(

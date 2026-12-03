@@ -1,9 +1,9 @@
-"""Supplier PDFs, and closing Frappe's generic print routes to portal suppliers.
+"""The supplier's quotation PDF, and closing Frappe's generic print routes to portal suppliers.
 
 Frappe's /printview and download_pdf let a website user pick any print format (including
-"Standard", which prints every field). Portal suppliers get their PDFs only from
-`download_pdf` below, which uses the format chosen in Supplier Portal Settings, or the
-portal's own supplier layout when none is chosen.
+"Standard", which prints every field), and ERPNext would let a supplier print their purchase
+orders and invoices. Portal suppliers get only their quotation PDF, from `download_pdf` below,
+in the format chosen in Supplier Portal Settings or the portal's own supplier layout.
 """
 
 from urllib.parse import urlencode
@@ -14,11 +14,7 @@ from frappe.rate_limiter import rate_limit
 
 from upande_procurement.supplier_portal.utils import as_system, enabled, is_portal_supplier, settings
 
-PRINT_FIELDS = {
-	"Purchase Order": "purchase_order_print_format",
-	"Purchase Invoice": "purchase_invoice_print_format",
-	"Supplier Quotation": "supplier_quotation_print_format",
-}
+PRINT_FIELDS = {"Supplier Quotation": "supplier_quotation_print_format"}
 TEMPLATE = "templates/includes/supplier_portal/document_print.html"
 
 
@@ -37,27 +33,13 @@ def pdf_url(doctype, name):
 	)
 
 
-def _document(doctype, name):
-	from upande_procurement.supplier_portal.documents import get_document, get_visible_quotation
-
-	if doctype == "Supplier Quotation":
-		return get_visible_quotation(name)
-	doc = get_document(doctype, name)
-	if doc.docstatus != 1:
-		frappe.throw(_("Not Permitted"), frappe.PermissionError)
-	return doc
-
-
 def _context(doc):
 	from frappe.www.printview import get_letter_head
 
-	from upande_procurement.supplier_portal.documents import document_context, quotation_context
+	from upande_procurement.supplier_portal.documents import quotation_context
 
 	context = frappe._dict()
-	if doc.doctype == "Supplier Quotation":
-		quotation_context(context, doc)
-	else:
-		document_context(context, doc.doctype, doc.name)
+	quotation_context(context, doc)
 	letter_head = get_letter_head(doc, 0) or {}
 	context.letter_head = letter_head.get("content") or ""
 	context.footer = letter_head.get("footer") or ""
@@ -70,7 +52,9 @@ def _context(doc):
 def download_pdf(doctype, name):
 	if doctype not in PRINT_FIELDS or not enabled() or not is_portal_supplier():
 		frappe.throw(_("Not Permitted"), frappe.PermissionError)
-	doc = _document(doctype, name)
+	from upande_procurement.supplier_portal.documents import get_visible_quotation
+
+	doc = get_visible_quotation(name)
 	print_format = settings().get(PRINT_FIELDS[doctype])
 	if print_format and doc.docstatus == 1:
 		# Desk print permission is needed for a print format; the supplier was authorized above.
