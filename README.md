@@ -2,7 +2,7 @@
 
 A Frappe app that gives ERPNext suppliers a self-service portal for answering Requests for Quotation (RFQs).
 
-Suppliers sign in, see the RFQs they are invited to, save a draft, and submit their prices. Each submission becomes a standard ERPNext **Supplier Quotation**, so purchasing compares quotes and raises Purchase Orders exactly as they do today.
+Suppliers sign in, see the RFQs they are invited to, save a draft, and submit their prices. Each submission becomes a standard ERPNext **Supplier Quotation**. Purchasing then compares the quotations side by side, ticks the prices they want, and creates the Purchase Orders from the same screen, with a PDF of the comparison attached to each order.
 
 The app changes no Frappe or ERPNext files. Switch it off, or uninstall it, and ERPNext's standard supplier pages come back.
 
@@ -11,6 +11,7 @@ The app changes no Frappe or ERPNext files. Switch it off, or uninstall it, and 
 ## Contents
 
 - [What the supplier quotation portal does](#what-the-supplier-quotation-portal-does)
+- [Comparing quotations and ordering](#comparing-quotations-and-ordering)
 - [Features](#features)
 - [Requirements](#requirements)
 - [Installation](#installation)
@@ -36,7 +37,7 @@ The app changes no Frappe or ERPNext files. Switch it off, or uninstall it, and 
 | 2. Sign in | Supplier | Lands on `/portal`, not the Desk, and sees an **RFQ inbox** with a status and live countdown for each RFQ. |
 | 3. Open | Supplier | Opening an RFQ is recorded (*Unopened → Opened*) so purchasing can see who has looked. |
 | 4. Quote | Supplier | Enters a unit price per item, can offer a **smaller quantity**, **remove** items they can't supply and **add them back** (only the RFQ's own items), and adds their own quotation number. Prices may use thousands separators (`1,200`). |
-| 5. Currency | Supplier | Can quote in another currency; the exchange rate is pre-filled from ERPNext's daily rate and can be changed. |
+| 5. Currency | Portal | Set automatically to the supplier's **Billing Currency** and locked. Suppliers without one choose a currency. For a foreign currency, the exchange rate is pre-filled from ERPNext's daily rate and can be changed. |
 | 6. Attach | Supplier | Can attach **their own quotation as a PDF** (optional, up to 10 MB). |
 | 7. Save | Supplier | Saves a **private draft** and comes back later. Purchasing doesn't see drafts. |
 | 8. Review and submit | Supplier | Confirms a summary of what is and isn't quoted, then submits. The reply is locked. |
@@ -51,6 +52,7 @@ The app changes no Frappe or ERPNext files. Switch it off, or uninstall it, and 
 - **Only the RFQ's items:** item, UOM and warehouse always come from the RFQ; prices and totals are recalculated on the server.
 - **One reply per supplier per RFQ:** sending twice returns the same quotation; two open tabs can't overwrite each other.
 - **Re-open on cancel:** if purchasing cancels or deletes the quotation, the supplier can quote again.
+- **Billing currency:** a supplier with a Billing Currency always quotes in it; the server uses it whatever the browser sends.
 
 ### What suppliers never see
 
@@ -69,6 +71,44 @@ The app changes no Frappe or ERPNext files. Switch it off, or uninstall it, and 
 
 ---
 
+## Comparing quotations and ordering
+
+**Supplier Quotation Comparison View** is a report for purchasing. Open it from a submitted RFQ (*View → Compare Quotations and Order*) or from *Supplier Portal → Reports*.
+
+```
+Requested │ Qty to order │ Item code │ Item name       │ UOM │ Supplier A        │ Supplier B        │ Supplier C (USD)
+     10.00 │        10.00 │ CLEAN008  │ Hard brush      │ Nos │ ☑ 10 × Sh 195.00  │ ☐ Sh 220.00       │ ☐ Sh 210.40
+     30.00 │        30.00 │ ELEC061   │ Insulating tape │ Nos │ ☑ 10 × Sh 65.00   │ ☑ 20 × Sh 90.00   │ ☐ Sh 70.20
+           │              │           │ Total           │     │ Sh 21,764.00      │ Sh 24,120.70      │ Sh 26,378.00
+```
+
+- **One row per RFQ item, one column per supplier, ranked.** Columns are requested, qty to order, item code, item name, UOM, then the suppliers ranked left to right: best price first, then the runners-up. Suppliers who quoted every item come first, cheapest total first; suppliers who quoted only some items follow, those covering more items first. Each supplier's latest quotation for the RFQ is used. Draft quotations (portal submissions) are included unless you untick *Include draft quotations*.
+- **Prices in one currency.** Every price is per RFQ unit in company currency. Foreign-currency quotes are converted at the quotation's exchange rate; hover a price to see the original.
+- **Colours.** Green is the lowest price for the item, red the highest. Under the grid, totals per supplier at the requested quantities (the best price in green), items quoted, and how many lowest prices each supplier has.
+- **Summary cards.** Quotations received out of invited, the best single supplier for all items, the total if you buy each item at its lowest price, and the saving from splitting the order.
+- **Qty to order is read-only.** It adds up the quantities you tick across suppliers for that item. It is green when it covers what is still to be ordered (requested less what is already on purchase orders), orange when it is less and red when it is more. *Already ordered* links the existing purchase orders.
+- **Tick to choose, and split if you need to.** Ticking a price asks how many to order from that supplier; the default is what is still to be ordered, less what is already given to another supplier. One item can be split between suppliers (for example 1 from the cheapest and 2 from another), and each supplier gets its own purchase order. Click the quantity on a ticked price to change it. *Actions* can tick every lowest price, order every item from one supplier, or clear the ticks.
+- **Create Purchase Orders** shows the order per supplier, notes any item where the quantities ticked differ from what is still to be ordered, and asks for a reason when any line is not at its lowest price. It then creates **one draft Purchase Order per supplier** with ERPNext's own quotation-to-order mapping (prices, taxes and links to the quotation and material request), at your quantities.
+- **Snapshot on every order.** Each new purchase order gets a PDF of the comparison as it was chosen:
+  - all prices with the ticks and the quantity from each supplier;
+  - the quotations compared, with exchange rates and validity;
+  - the orders created;
+  - the selected total against the lowest possible;
+  - the items not bought at the lowest price, with the extra cost;
+  - the reason.
+
+  The reason is also posted as a comment on each purchase order.
+
+Rules:
+
+- The server rebuilds the comparison before creating anything. If the quotations changed after the report was opened, it asks you to refresh.
+- You cannot order more than the supplier quoted, less what is already on purchase orders (drafts included).
+- Expired quotations cannot be ordered. Draft quotations are submitted first, which needs submit permission on Supplier Quotation; if a Supplier Quotation workflow is active, they must be approved through it instead.
+- Prices are not editable. With *Maintain Same Rate* in Buying Settings, ERPNext requires the order price to match the quotation.
+- Orders are created as drafts, so your Purchase Order approval workflow applies as usual.
+
+---
+
 ## Features
 
 **For suppliers**
@@ -84,6 +124,7 @@ The app changes no Frappe or ERPNext files. Switch it off, or uninstall it, and 
   - **their own quotation as a PDF** (optional, one file, up to 10 MB). It can be replaced or removed until submission, and is attached to the Supplier Quotation and to the email to purchasing.
 - **Drafts.** Suppliers can save and come back later. A draft is private to the supplier and is not visible to purchasing.
 - **Review before submitting.** Submitting opens a summary to confirm. Once confirmed, the quote is read-only.
+- **Quotes in the supplier's billing currency.** The currency is set from the Supplier's *Billing Currency* and cannot be changed on the portal (a USD supplier quotes in USD). Unsent drafts follow the billing currency if purchasing changes it. Suppliers without a billing currency choose one.
 - **Foreign-currency quotes.** The exchange rate is pre-filled with ERPNext's daily rate and can be changed by the supplier. If they change it, purchasing is told.
 - **My quotations** at `/supplier-quotations`. Clicking an RFQ the supplier has already quoted opens that quotation directly.
 - **Quotation PDF.** Each quotation page has a **Download PDF** button, in the print format chosen in Supplier Portal Settings or the portal's own supplier layout. Quotations only show *Sent* (or *Cancelled*), never the purchasing status.
@@ -96,7 +137,7 @@ The app changes no Frappe or ERPNext files. Switch it off, or uninstall it, and 
 - Each submission creates a **Draft Supplier Quotation** containing only the lines the supplier quoted. The supplier's user is recorded as its author.
 - The portal never writes the quotation's **Terms**; that field stays for purchasing. If the supplier's exchange rate differs from ERPNext's daily rate, a comment is added to the quotation's timeline.
 - If purchasing cancels or deletes a portal quotation, the supplier's response re-opens so they can quote again.
-- Comparison and ordering use standard ERPNext: the *Supplier Quotation Comparison* report, then *Create → Purchase Order*.
+- **Compare and order** in one screen: the *Supplier Quotation Comparison View* report, with a PDF of the comparison attached to each purchase order it creates. See [Comparing quotations and ordering](#comparing-quotations-and-ordering).
 
 ## Requirements
 
@@ -169,7 +210,7 @@ ERPNext's *Purchase Orders* and *Purchase Invoices* menu items can stay enabled:
 | `{{ terms }}` | Purchasing terms |
 | `{{ company }}` | Buying company |
 
-Do not type a fixed deadline or currency into the template. The portal shows the real closing time, and suppliers choose their currency.
+Do not type a fixed deadline or currency into the template. The portal shows the real closing time and the supplier's billing currency.
 
 ### 4. Supplier access
 
@@ -281,12 +322,14 @@ The tests create their own suppliers, users, items and RFQ, and roll everything 
 - closing and expiry;
 - double-send protection;
 - re-opening after the quotation is cancelled or deleted;
-- foreign-currency notes;
+- foreign-currency notes, and the billing currency set and locked (unset: free choice; unsent drafts follow a change);
 - falling back to ERPNext's pages when the portal is off;
 - RFQs and quotations only: order and invoice pages closed and hidden from the menu for portal suppliers;
 - hidden internals: the web list API and generic print closed to portal suppliers, no price list in the page, quotation taxes, purchasing's drafts, disabled suppliers, huge list offsets;
 - prices with thousands separators;
-- the PDF attachment (replace, real-PDF check, other suppliers refused) and the email to purchasing.
+- the PDF attachment (replace, real-PDF check, other suppliers refused) and the email to purchasing;
+- the comparison: price ranking, totals and best supplier, latest quotation per supplier, unquoted lines, drafts on or off;
+- ordering from it: one draft order per supplier at the chosen quantities, one item split between suppliers, the snapshot and reason on each order, a reason required off the lowest price, no ordering beyond the quotation (draft orders counted), tampered selections, drafts submitted, expired quotations refused.
 
 Run them on any new client site before enabling the portal.
 
@@ -308,11 +351,16 @@ upande_procurement/
 │   ├── access.py                 # Supplier role and portal landing for portal users
 │   ├── renderer.py               # serves the portal pages on ERPNext's routes
 │   ├── utils.py                  # settings, portal-supplier checks, system context
-│   └── doctype/                  # Supplier Portal Settings, Supplier RFQ Response/Activity
+│   ├── doctype/                  # Supplier Portal Settings, Supplier RFQ Response/Activity
+│   └── report/supplier_quotation_comparison_view/  # the comparison grid, ticks and editable qty
+├── purchasing/
+│   └── comparison.py             # comparison matrix, purchase orders from ticks, PDF snapshot
+├── public/js/request_for_quotation.js  # View → Compare Quotations and Order
 ├── templates/
 │   ├── pages/supplier_portal/    # rfqs, rfq, quotations, quotation, closed (orders/invoices: not found)
-│   └── includes/supplier_portal/ # rows, form, JS and CSS
-└── tests/test_supplier_portal.py
+│   ├── includes/supplier_portal/ # rows, form, JS and CSS
+│   └── includes/purchasing/      # comparison snapshot attached to purchase orders
+└── tests/                        # test_supplier_portal.py, test_quotation_comparison.py
 ```
 
 ## Roadmap
@@ -329,6 +377,7 @@ upande_procurement/
 - [ ] Deadline reminder emails
 - [x] Accept thousands separators in prices
 - [x] Supplier-safe quotation PDF; generic print and web list API closed to portal suppliers
+- [x] Quotation comparison with ticks, editable quantities and purchase orders with a comparison snapshot
 
 ## License
 

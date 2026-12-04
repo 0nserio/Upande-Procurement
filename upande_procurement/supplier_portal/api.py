@@ -62,10 +62,17 @@ def _existing(rfq, supplier, lock=False):
 	return frappe.get_doc(RESPONSE_DOCTYPE, name, for_update=lock) if exists else None
 
 
+def _billing_currency(supplier):
+	"""The supplier's Billing Currency (Supplier.default_currency) if set and enabled.
+
+	When set, the supplier always quotes in it: the portal shows it and does not let them change it.
+	"""
+	currency = frappe.db.get_value("Supplier", supplier, "default_currency")
+	return currency if currency and frappe.db.get_value("Currency", currency, "enabled") else None
+
+
 def _currency(rfq, supplier):
-	return frappe.db.get_value("Supplier", supplier, "default_currency") or frappe.get_cached_value(
-		"Company", rfq.company, "default_currency"
-	)
+	return _billing_currency(supplier) or frappe.get_cached_value("Company", rfq.company, "default_currency")
 
 
 def _quotation_fields(rfq, supplier, data, complete=False):
@@ -78,7 +85,8 @@ def _quotation_fields(rfq, supplier, data, complete=False):
 		or any(ord(c) < 32 or ord(c) == 127 for c in reference)
 	):
 		frappe.throw(_("Quotation Number must be a single line of at most 140 characters."))
-	currency = data.get("currency") or _currency(rfq, supplier)
+	# A supplier with a Billing Currency always quotes in it, whatever the browser sends.
+	currency = _billing_currency(supplier) or data.get("currency") or _currency(rfq, supplier)
 	if not isinstance(currency, str) or not frappe.db.get_value("Currency", currency, "enabled"):
 		frappe.throw(_("Choose an enabled quotation currency."))
 	company_currency = frappe.get_cached_value("Company", rfq.company, "default_currency")
@@ -216,9 +224,13 @@ def _review(rfq, supplier, body, response=None, legacy_sent=False):
 			}
 		)
 	net_total = flt(sum(row["amount"] or 0 for row in items), precision)
-	currencies = frappe.get_all("Currency", filters={"enabled": 1}, pluck="name", order_by="name")
-	if currency not in currencies:
-		currencies.append(currency)
+	currency_locked = bool(_billing_currency(supplier))
+	if currency_locked:
+		currencies = [currency]
+	else:
+		currencies = frappe.get_all("Currency", filters={"enabled": 1}, pluck="name", order_by="name")
+		if currency not in currencies:
+			currencies.append(currency)
 	return {
 		"status": response.status if response else ("Sent" if legacy_sent else "Not Started"),
 		"revision": int(response.revision or 0) if response else 0,
@@ -238,6 +250,7 @@ def _review(rfq, supplier, body, response=None, legacy_sent=False):
 		"net_total": net_total,
 		"currency": currency,
 		"currencies": currencies,
+		"currency_locked": currency_locked,
 		"company_currency": company_currency,
 		"conversion_rate": conversion_rate,
 		"quotation_number": body.get("quotation_number") or "",
@@ -280,6 +293,12 @@ def get_response_context(rfq_name, supplier, legacy_sent=False):
 		if stored:
 			for field in ("quotation_number", "currency", "conversion_rate"):
 				body.setdefault(field, stored.get(field))
+	# An unsent draft follows the supplier's Billing Currency, even if it was saved in another one.
+	billing = _billing_currency(supplier)
+	if billing and body.get("currency") != billing and not (response and response.supplier_quotation):
+		if not response or response.status == "Draft":
+			body["currency"] = billing
+			body.pop("conversion_rate", None)
 	body.setdefault("quotation_number", "")
 	body.setdefault(
 		"conversion_rate",

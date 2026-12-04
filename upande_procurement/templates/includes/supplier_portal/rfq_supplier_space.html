@@ -16,9 +16,10 @@
     </div>
     <div class="form-group">
         <label for="supplier-quotation-currency">{{ _("Currency") }}</label>
-        <select id="supplier-quotation-currency" class="form-control">
+        <select id="supplier-quotation-currency" class="form-control"{% if supplier_response.currency_locked %} disabled aria-describedby="supplier-quotation-currency-help"{% endif %}>
         {% for currency in supplier_response.currencies %}<option value="{{ currency | e }}">{{ currency | e }}</option>{% endfor %}
         </select>
+        {% if supplier_response.currency_locked %}<small id="supplier-quotation-currency-help" class="supplier-muted">{{ _("Your billing currency. Contact purchasing to change it.") }}</small>{% endif %}
     </div>
     <div class="form-group">
         <label for="supplier-exchange-rate">{{ _("Exchange rate") }}</label>

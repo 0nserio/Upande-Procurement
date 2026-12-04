@@ -83,7 +83,9 @@ $(function () {
 	referenceInput.value = draft.quotation_number || "";
 	currencyInput.value = currency;
 	exchangeInput.value = draft.conversion_rate == null ? "" : String(draft.conversion_rate);
-	[referenceInput, currencyInput].forEach(input => { input.disabled = !editable; });
+	referenceInput.disabled = !editable;
+	// A supplier with a Billing Currency quotes in it; purchasing sets it, not the supplier.
+	currencyInput.disabled = !editable || Boolean(state.currency_locked);
 	// ERPNext's daily rate for the chosen currency; the supplier may keep or overwrite it.
 	let dailyRate = null;
 	const exchangeHelp = document.querySelector("#supplier-exchange-rate-help");

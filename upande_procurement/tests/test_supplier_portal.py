@@ -326,7 +326,7 @@ class TestSupplierPortal(IntegrationTestCase):
 		self.assertEqual(frappe.db.get_value(RESPONSE_DOCTYPE, {"supplier_quotation": sq.name}), None)
 		self.assertEqual(api._existing(self.rfq.name, self.supplier).status, "Draft")
 
-	def test_foreign_currency_rate_difference_is_noted(self):
+	def foreign_currency(self):
 		foreign = next(
 			(
 				c
@@ -337,6 +337,11 @@ class TestSupplierPortal(IntegrationTestCase):
 		)
 		if not foreign:
 			self.skipTest("Needs an enabled foreign currency")
+		return foreign
+
+	def test_foreign_currency_rate_difference_is_noted(self):
+		foreign = self.foreign_currency()
+		frappe.db.set_value("Supplier", self.supplier, "default_currency", foreign)
 		frappe.get_doc(
 			{
 				"doctype": "Currency Exchange",
@@ -359,6 +364,40 @@ class TestSupplierPortal(IntegrationTestCase):
 			pluck="content",
 		)
 		self.assertTrue(any("Exchange rate" in (content or "") for content in comments))
+
+	def test_billing_currency_is_used_and_cannot_be_changed(self):
+		foreign = self.foreign_currency()
+		frappe.db.set_value("Supplier", self.supplier, "default_currency", foreign)
+		frappe.set_user(self.user)
+		context = api.get_response_context(self.rfq.name, self.supplier)
+		self.assertEqual((context["currency"], context["currencies"]), (foreign, [foreign]))
+		self.assertTrue(context["currency_locked"])
+		# A tampered or stale browser asking for another currency still gets the billing currency.
+		result = self.submit(self.body(currency=self.company_currency, conversion_rate=110))
+		sq = frappe.get_doc("Supplier Quotation", result["quotation"])
+		self.assertEqual((sq.currency, sq.conversion_rate), (foreign, 110))
+
+	def test_supplier_without_billing_currency_can_choose(self):
+		foreign = self.foreign_currency()
+		frappe.db.set_value("Supplier", self.supplier, "default_currency", None)
+		frappe.set_user(self.user)
+		context = api.get_response_context(self.rfq.name, self.supplier)
+		self.assertFalse(context["currency_locked"])
+		self.assertEqual(context["currency"], self.company_currency)
+		self.assertIn(foreign, context["currencies"])
+		result = self.submit(self.body(currency=foreign, conversion_rate=110))
+		self.assertEqual(frappe.db.get_value("Supplier Quotation", result["quotation"], "currency"), foreign)
+
+	def test_unsent_draft_follows_a_new_billing_currency(self):
+		foreign = self.foreign_currency()
+		frappe.set_user(self.user)
+		api.save_draft(json.dumps(self.body()), 0)  # saved in the company currency
+		frappe.set_user("Administrator")
+		frappe.db.set_value("Supplier", self.supplier, "default_currency", foreign)
+		frappe.set_user(self.user)
+		context = api.get_response_context(self.rfq.name, self.supplier)
+		self.assertEqual(context["currency"], foreign)
+		self.assertIsNone(context["conversion_rate"])  # the supplier enters (or accepts) a rate
 
 	# ------------------------------------------------- hidden internals (fixes 1-9)
 
