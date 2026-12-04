@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>{{ _("Quotation comparison") }} {{ m.rfq|e }}</title>
+<style>
+	body { font-family: "Helvetica Neue", Helvetica, Arial, sans-serif; font-size: 10.5px; color: #1f2937; margin: 0; }
+	h1 { font-size: 17px; margin: 0 0 2px; }
+	h2 { font-size: 12.5px; margin: 18px 0 6px; }
+	.muted { color: #6b7280; }
+	.meta { margin-bottom: 10px; }
+	table { width: 100%; border-collapse: collapse; page-break-inside: auto; }
+	tr { page-break-inside: avoid; }
+	th, td { border: 1px solid #d1d5db; padding: 4px 6px; vertical-align: top; }
+	th { background: #f3f4f6; text-align: left; font-weight: 600; }
+	.num { text-align: right; white-space: nowrap; }
+	.best { color: #15803d; font-weight: 600; }
+	.worst { color: #b91c1c; }
+	.picked { background: #dbeafe; outline: 2px solid #2563eb; font-weight: 700; }
+	.tick { color: #1d4ed8; }
+	.none { color: #9ca3af; text-align: center; }
+	.foot td { background: #f9fafb; font-weight: 600; }
+	.reason { border: 1px solid #d1d5db; padding: 8px; white-space: pre-wrap; }
+	.legend span { display: inline-block; margin-right: 14px; }
+	.swatch { display: inline-block; width: 10px; height: 10px; vertical-align: middle; margin-right: 4px; }
+</style>
+</head>
+<body>
+	<h1>{{ _("Supplier quotation comparison") }}</h1>
+	<div class="meta muted">
+		{{ _("Request for Quotation") }} <b>{{ m.rfq|e }}</b> · {{ m.company|e }} ·
+		{{ _("Quotations from {0} of {1} invited suppliers").format(m.suppliers|length, m.invited) }}<br>
+		{{ _("Selected by {0} on {1}").format(generated_by, generated_on) }} ·
+		{{ _("Prices per RFQ unit in {0}; foreign-currency quotes converted at the quotation's exchange rate.").format(m.company_currency) }}
+	</div>
+	<div class="legend muted">
+		<span><span class="swatch" style="background:#15803d"></span>{{ _("Lowest price") }}</span>
+		<span><span class="swatch" style="background:#b91c1c"></span>{{ _("Highest price") }}</span>
+		<span><span class="swatch" style="background:#dbeafe;outline:2px solid #2563eb"></span>{{ _("Chosen for this order") }}</span>
+	</div>
+
+	<h2>{{ _("Prices compared") }}</h2>
+	<table>
+		<thead>
+			<tr>
+				<th>#</th>
+				<th class="num">{{ _("Requested") }}</th>
+				<th class="num">{{ _("Ordered now") }}</th>
+				<th style="min-width: 150px">{{ _("Item") }}</th>
+				<th>{{ _("UOM") }}</th>
+				{% for s in m.suppliers %}
+				<th class="num">{{ s.supplier_name|e }}{% if s.currency != m.company_currency %}<br><span class="muted">{{ s.currency }}</span>{% endif %}</th>
+				{% endfor %}
+			</tr>
+		</thead>
+		<tbody>
+			{% for r in m.rows %}
+			<tr>
+				<td>{{ r.idx }}</td>
+				<td class="num">{{ fmt_qty(r.requested) }}</td>
+				<td class="num">{% if ordering.get(r.rfq_item) %}<b>{{ fmt_qty(ordering[r.rfq_item]) }}</b>{% else %}<span class="muted">—</span>{% endif %}</td>
+				<td>{{ r.item_name|e }}<br><span class="muted">{{ r.item_code|e }}</span></td>
+				<td>{{ r.uom }}</td>
+				{% for s in m.suppliers %}
+				{% set q = r.quotes.get(s.key) %}
+				{% set pick = chosen.get(r.rfq_item ~ "|" ~ s.key) %}
+				{% if q %}
+				<td class="num {{ q.rank }}{% if pick %} picked{% endif %}">
+					{% if pick %}<span class="tick">&#10003; {{ fmt_qty(pick.qty) }} &times;</span> {% endif %}{{ money(q.price) }}
+					{% if q.currency != m.company_currency %}<br><span class="muted">{{ q.currency }} {{ frappe.format(q.rate, "Float") }}</span>{% endif %}
+				</td>
+				{% else %}
+				<td class="none">—</td>
+				{% endif %}
+				{% endfor %}
+			</tr>
+			{% endfor %}
+		</tbody>
+		<tfoot>
+			<tr class="foot">
+				<td colspan="5">{{ _("Total at requested quantities") }}</td>
+				{% for s in m.suppliers %}
+				{% set t = m.summary[s.key] %}
+				<td class="num {% if m.best_single == s.key %}best{% endif %}">{{ money(t.total) }}</td>
+				{% endfor %}
+			</tr>
+			<tr class="foot">
+				<td colspan="5">{{ _("Items quoted") }}</td>
+				{% for s in m.suppliers %}
+				<td class="num">{{ m.summary[s.key].quoted }} / {{ m.rows|length }}</td>
+				{% endfor %}
+			</tr>
+			<tr class="foot">
+				<td colspan="5">{{ _("Lowest prices") }}</td>
+				{% for s in m.suppliers %}
+				<td class="num {% if m.most_wins == s.key %}best{% endif %}">{{ m.summary[s.key].wins }}</td>
+				{% endfor %}
+			</tr>
+		</tfoot>
+	</table>
+
+	<h2>{{ _("Quotations compared") }}</h2>
+	<table>
+		<thead>
+			<tr>
+				<th>{{ _("Supplier") }}</th>
+				<th>{{ _("Quotation") }}</th>
+				<th>{{ _("Date") }}</th>
+				<th>{{ _("Currency") }}</th>
+				<th class="num">{{ _("Exchange rate") }}</th>
+				<th>{{ _("Valid until") }}</th>
+			</tr>
+		</thead>
+		<tbody>
+			{% for s in m.suppliers %}
+			<tr>
+				<td>{{ s.supplier_name|e }}</td>
+				<td>{{ s.quotation|e }}</td>
+				<td>{{ fmt_date(s.transaction_date) }}</td>
+				<td>{{ s.currency }}</td>
+				<td class="num">{{ frappe.format(s.conversion_rate, "Float") }}</td>
+				<td>{{ fmt_date(s.valid_till) }}</td>
+			</tr>
+			{% endfor %}
+		</tbody>
+	</table>
+
+	<h2>{{ _("Purchase orders created") }}</h2>
+	<table>
+		<thead>
+			<tr>
+				<th>{{ _("Purchase order") }}</th>
+				<th>{{ _("Supplier") }}</th>
+				<th>{{ _("Quotation") }}</th>
+				<th class="num">{{ _("Items") }}</th>
+				<th class="num">{{ _("Value ({0})").format(m.company_currency) }}</th>
+			</tr>
+		</thead>
+		<tbody>
+			{% for o in per_order %}
+			<tr>
+				<td>{{ o.order.name if o.order else "—" }}</td>
+				<td>{{ o.supplier.supplier_name|e }}</td>
+				<td>{{ o.supplier.quotation|e }}</td>
+				<td class="num">{{ o.item_count }}</td>
+				<td class="num">{{ o.total }}</td>
+			</tr>
+			{% endfor %}
+			<tr class="foot">
+				<td colspan="4">{{ _("Selected total") }}</td>
+				<td class="num">{{ selected_total }}</td>
+			</tr>
+			<tr class="foot">
+				<td colspan="4">{{ _("Lowest prices for the same items and quantities") }}</td>
+				<td class="num">{{ lowest_total }}</td>
+			</tr>
+			<tr class="foot">
+				<td colspan="4">{{ _("Difference") }}</td>
+				<td class="num">{{ difference }}</td>
+			</tr>
+		</tbody>
+	</table>
+
+	{% if not_lowest %}
+	<h2>{{ _("Items not ordered at the lowest price") }}</h2>
+	<table>
+		<thead>
+			<tr>
+				<th>{{ _("Item") }}</th>
+				<th>{{ _("Chosen") }}</th>
+				<th>{{ _("Lowest") }}</th>
+				<th class="num">{{ _("Extra cost") }}</th>
+			</tr>
+		</thead>
+		<tbody>
+			{% for n in not_lowest %}
+			<tr>
+				<td>{{ n.row.item_name|e }} · {{ fmt_qty(n.qty) }} {{ n.row.uom }}</td>
+				<td>{{ n.chosen|e }} · {{ n.chosen_price }}</td>
+				<td>{{ n.lowest|e }} · {{ n.lowest_price }}</td>
+				<td class="num">{{ n.extra }}</td>
+			</tr>
+			{% endfor %}
+		</tbody>
+	</table>
+	{% endif %}
+
+	<h2>{{ _("Reason for the selection") }}</h2>
+	<div class="reason">{{ (reason or _("Lowest price for every item ordered."))|e }}</div>
+</body>
+</html>

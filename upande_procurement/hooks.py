@@ -28,6 +28,9 @@ override_whitelisted_methods = {
 	"frappe.www.list.get_list_data": "upande_procurement.supplier_portal.access.get_list_data",
 }
 
+# "View > Compare Quotations and Order" on submitted RFQs.
+doctype_js = {"Request for Quotation": "public/js/request_for_quotation.js"}
+
 # Takes Purchase Orders / Purchase Invoices out of a portal supplier's menu.
 update_website_context = ["upande_procurement.supplier_portal.renderer.hide_internal_menu_items"]
 
