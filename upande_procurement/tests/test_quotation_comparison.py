@@ -282,11 +282,10 @@ class TestQuotationComparison(IntegrationTestCase):
 		)
 		self.assertEqual(html.count("&#10003;"), 2)
 
-	def test_cannot_order_more_than_was_quoted(self):
+	def test_can_order_more_than_was_quoted(self):
 		m = comparison.build(self.rfq.name)
-		self.assertRaises(
-			frappe.ValidationError, self.order, [self.selection(m, self.items[0], self.cheap, 11)]
-		)
+		po = self.order([self.selection(m, self.items[0], self.cheap, 25)])[0]["name"]
+		self.assertEqual(frappe.get_doc("Purchase Order", po).items[0].qty, 25)
 
 	def test_ordered_quantity_reduces_what_is_left(self):
 		m = comparison.build(self.rfq.name)
@@ -296,10 +295,21 @@ class TestQuotationComparison(IntegrationTestCase):
 		self.assertEqual((row.ordered, row.remaining), (6, 4))
 		self.assertEqual(row.quotes[self.key(m, self.cheap)].available, 4)
 		self.assertTrue(row.orders)
-		# the first order is still a draft, so a second one for 5 more would over-order the quotation
-		self.assertRaises(
-			frappe.ValidationError, self.order, [self.selection(m, self.items[0], self.cheap, 5)]
+		# no limit: a second order may go past what was quoted
+		po = self.order([self.selection(m, self.items[0], self.cheap, 5)])[0]["name"]
+		self.assertEqual(frappe.get_doc("Purchase Order", po).items[0].qty, 5)
+
+	def test_fully_ordered_line_can_be_ordered_again(self):
+		m = comparison.build(self.rfq.name)
+		first = self.order([self.selection(m, self.items[0], self.cheap, 10)])[0]["name"]
+		frappe.get_doc("Purchase Order", first).submit()  # ERPNext now counts the line as fully ordered
+		m = comparison.build(self.rfq.name)
+		self.assertEqual(m.rows[0].quotes[self.key(m, self.cheap)].available, 0)
+		po = frappe.get_doc(
+			"Purchase Order", self.order([self.selection(m, self.items[0], self.cheap, 3)])[0]["name"]
 		)
+		self.assertEqual([(d.item_code, d.qty) for d in po.items], [(self.items[0], 3)])
+		self.assertTrue(po.items[0].supplier_quotation_item)
 
 	def test_tampered_or_duplicate_selections_are_refused(self):
 		m = comparison.build(self.rfq.name)

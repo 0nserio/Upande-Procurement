@@ -265,19 +265,6 @@ def _selected(matrix, selections):
 		if qty <= 0:
 			frappe.throw(_("Row {0} ({1}): enter a quantity above zero.").format(row.idx, row.item_code))
 		supplier = suppliers[pick["supplier_key"]]
-		if flt(qty, 6) > flt(quote.available, 6):
-			frappe.throw(
-				_(
-					"Row {0} ({1}): {2} quoted {3} {4} and {5} can still be ordered from that quotation. Lower the quantity or choose another supplier."
-				).format(
-					row.idx,
-					row.item_code,
-					supplier.supplier_name,
-					frappe.format(quote.quoted_qty, "Float"),
-					row.uom,
-					frappe.format(quote.available, "Float"),
-				)
-			)
 		picks.append(frappe._dict(row=row, quote=quote, supplier=supplier, qty=qty))
 	return picks
 
@@ -303,11 +290,35 @@ def _ready_quotations(picks):
 	return list(quotations)
 
 
+def _add_dropped_lines(po, quotation, lines):
+	if not lines:
+		return
+	from frappe.model.mapper import map_child_doc
+
+	table_map = {
+		"doctype": "Purchase Order Item",
+		"field_map": {
+			"name": "supplier_quotation_item",
+			"parent": "supplier_quotation",
+			"material_request": "material_request",
+			"material_request_item": "material_request_item",
+			"sales_order": "sales_order",
+		},
+	}
+	source = frappe.get_doc(SQ, quotation)
+	for line in source.items:
+		if line.name in lines:
+			map_child_doc(line, po, table_map, source)  # appends to po.items
+
+
 def _make_order(quotation, picks):
 	from erpnext.buying.doctype.supplier_quotation.supplier_quotation import make_purchase_order
 
 	by_line = {p.quote.sq_item: p for p in picks}
 	po = make_purchase_order(quotation, args={"filtered_children": list(by_line)})
+	# ERPNext leaves out quotation lines that are already fully ordered. Any quantity may be ordered
+	# from any quotation, so map those lines in as well.
+	_add_dropped_lines(po, quotation, set(by_line) - {item.supplier_quotation_item for item in po.items})
 	today = getdate(nowdate())
 	po.transaction_date = nowdate()
 	for item in po.items:
@@ -317,9 +328,6 @@ def _make_order(quotation, picks):
 		item.stock_qty = flt(item.qty * factor, 6)
 		item.schedule_date = max(today, getdate(pick.row.schedule_date or today))
 		item.warehouse = item.warehouse or pick.row.warehouse
-	missing = set(by_line) - {item.supplier_quotation_item for item in po.items}
-	if missing:
-		frappe.throw(_("Quotation {0} has nothing left to order for the chosen items.").format(quotation))
 	po.schedule_date = min(item.schedule_date for item in po.items)
 	po.run_method("calculate_taxes_and_totals")
 	po.insert()

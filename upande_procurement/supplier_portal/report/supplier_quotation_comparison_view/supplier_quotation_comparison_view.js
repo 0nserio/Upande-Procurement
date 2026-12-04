@@ -30,7 +30,6 @@
 		.sqc-worst { color: var(--red-600); }
 		.sqc-picked { background: var(--blue-50); box-shadow: inset 0 0 0 1.5px var(--blue-500); }
 		.sqc-alloc { color: var(--blue-700); font-weight: 700; text-decoration: underline dotted; }
-		.sqc-part { color: var(--text-muted); font-size: var(--text-xs); }
 		.sqc-under { color: var(--orange-600); font-weight: 600; }
 		.sqc-over { color: var(--red-600); font-weight: 600; }
 		.sqc-done { color: var(--green-600); font-weight: 600; }
@@ -77,7 +76,7 @@
 		const others = allocated(row, key);
 		const current = allocations(row)[key];
 		const open = Math.max(0, still_to_order(row) - others);
-		const fallback = Math.min(open > EPS ? open : still_to_order(row), quote.available);
+		const fallback = open > EPS ? open : still_to_order(row);
 		const dialog = new frappe.ui.Dialog({
 			title: __("How many from {0}?", [column?.label || key]),
 			fields: [
@@ -90,9 +89,7 @@
 					)} / ${esc(row.uom)}<br>${__(
 						"Still to order {0}; already given to other suppliers {1}.",
 						[format_number(still_to_order(row)), format_number(others)]
-					)}<br>${__("Up to {0} can be ordered from this quotation.", [
-						format_number(quote.available),
-					])}</p>`,
+					)}</p>`,
 				},
 				{
 					fieldtype: "Float",
@@ -109,12 +106,6 @@
 					frappe.msgprint(__("Enter a quantity above zero, or untick the price."));
 					return;
 				}
-				if (qty > quote.available + EPS) {
-					frappe.msgprint(
-						__("Only {0} can be ordered from this quotation.", [format_number(quote.available)])
-					);
-					return;
-				}
 				set_pick(row.rfq_item, key, qty);
 				dialog.hide();
 			},
@@ -127,7 +118,7 @@
 		open_rows().forEach((row) => {
 			const key = choose_key(row);
 			if (!key || !row.quotes[key]) return;
-			const qty = Math.min(still_to_order(row), row.quotes[key].available);
+			const qty = still_to_order(row);
 			if (qty <= EPS) return;
 			delete state.picks[row.rfq_item];
 			set_pick(row.rfq_item, key, qty);
@@ -211,13 +202,6 @@
 				if (line.not_lowest) {
 					const low = line.row.quotes[line.row.best_key];
 					warn.push(__("not the lowest ({0})", [money(low.price)]));
-				}
-				if (line.qty > line.quote.available + EPS) {
-					warn.push(
-						__("only {0} can be ordered from this quotation", [
-							format_number(line.quote.available),
-						])
-					);
 				}
 				html += `<tr><td>${esc(line.row.item_name)}${
 					warn.length ? `<br><small class="sqc-warn">${warn.join("; ")}</small>` : ""
@@ -341,14 +325,7 @@
 				tips.push(`${quote.currency} ${format_number(quote.rate)} × ${quote.conversion_rate}`);
 			}
 			tips.push(__("Quoted {0} {1}", [format_number(quote.quoted_qty), data.uom]));
-			if (quote.available < quote.quoted_qty) {
-				tips.push(__("{0} still to order", [format_number(quote.available)]));
-			}
 			const qty = allocations(data)[key];
-			const part =
-				!qty && quote.quoted_qty < flt(data.requested)
-					? ` <span class="sqc-part">(${format_number(quote.quoted_qty)})</span>`
-					: "";
 			const alloc = qty
 				? `<span class="sqc-alloc" data-item="${esc(data.rfq_item)}" data-col="${esc(
 						key
@@ -359,7 +336,7 @@
 				tips.join(" · ")
 			)}"><input type="checkbox" class="sqc-pick" data-item="${esc(
 				data.rfq_item
-			)}" data-col="${esc(key)}" ${qty ? "checked" : ""}>${part}${alloc}<span>${format_currency(
+			)}" data-col="${esc(key)}" ${qty ? "checked" : ""}>${alloc}<span>${format_currency(
 				value,
 				currency
 			)}</span></label>`;
@@ -468,6 +445,12 @@
 			const rows = new Set(item_rows().map((row) => row.rfq_item));
 			Object.keys(state.picks).forEach((key) => rows.has(key) || delete state.picks[key]);
 			update_button();
+		},
+
+		after_refresh(query_report) {
+			// drop the standard "For comparison, use >5, <10 or =324..." filter tip under the grid
+			// (Frappe writes it as <span">, so match any child but the execution time)
+			query_report.$report_footer?.find(".col-md-12 > :not(.pull-right)").remove();
 		},
 	};
 })();

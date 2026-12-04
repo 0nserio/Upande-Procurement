@@ -102,7 +102,7 @@ Requested │ Qty to order │ Item code │ Item name       │ UOM │ Supplie
 Rules:
 
 - The server rebuilds the comparison before creating anything. If the quotations changed after the report was opened, it asks you to refresh.
-- You cannot order more than the supplier quoted, less what is already on purchase orders (drafts included).
+- There is no quantity limit: any amount can be ordered from any quotation, including more than the supplier quoted or a line that is already fully ordered. ERPNext still checks this when the purchase order is **submitted**: it refuses more than the quotation's quantity unless *Over Delivery/Receipt Allowance (%)* in Stock Settings (or on the Item) allows the extra.
 - Expired quotations cannot be ordered. Draft quotations are submitted first, which needs submit permission on Supplier Quotation; if a Supplier Quotation workflow is active, they must be approved through it instead.
 - Prices are not editable. With *Maintain Same Rate* in Buying Settings, ERPNext requires the order price to match the quotation.
 - Orders are created as drafts, so your Purchase Order approval workflow applies as usual.
