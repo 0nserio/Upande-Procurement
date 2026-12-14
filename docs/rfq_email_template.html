@@ -1,0 +1,35 @@
+<p>Dear {% if contact and contact.salutation and contact.last_name %}{{ contact.salutation }} {{ contact.last_name }}{% else %}{{ supplier_name }}{% endif %},</p>
+<p>You've been invited to quote on behalf of {{ company }}.</p>
+{% set note = " ".join(frappe.utils.strip_html(message_for_supplier or "").split()) %}
+{% if note and note != "Please supply the specified items at the best possible rates" %}<div style="margin: 12px 0;">{{ message_for_supplier }}</div>{% endif %}
+
+<table style="border-collapse: collapse; margin: 12px 0;">
+	<tr><td style="padding: 3px 16px 3px 0; color: #687582;">RFQ</td><td style="padding: 3px 0;"><strong>{{ name }}</strong></td></tr>
+	<tr><td style="padding: 3px 16px 3px 0; color: #687582;">Date</td><td style="padding: 3px 0;">{{ frappe.utils.formatdate(transaction_date) }}</td></tr>
+	{% if schedule_date %}<tr><td style="padding: 3px 16px 3px 0; color: #687582;">Required by</td><td style="padding: 3px 0;">{{ frappe.utils.formatdate(schedule_date) }}</td></tr>{% endif %}
+</table>
+
+{% set rfq_url = frappe.utils.get_url() ~ "/rfq/" ~ (name | urlencode) ~ "?supplier=" ~ (supplier | urlencode) %}
+<p>{% if send_document_print %}The item list is attached as a PDF. You can also review the items and submit your prices online:{% else %}Review the items and submit your prices online:{% endif %}</p>
+<p><a href="{{ rfq_url }}" class="btn" target="_blank" style="display: inline-block; padding: 10px 16px; background-color: #2490ef; border-radius: 6px; color: #ffffff; text-decoration: none; font-weight: 500;">Submit your quotation</a></p>
+<p style="font-size: 12px; color: #687582;">Or open this link: <a href="{{ rfq_url }}" target="_blank">{{ rfq_url }}</a></p>
+
+{% set pw_href = update_password_link.split('href="')[1].split('"')[0] if update_password_link and 'href="' in update_password_link else "" %}
+<div style="margin: 16px 0; padding: 12px 14px; background-color: #f4f5f6; border-radius: 6px;">
+	<p style="margin: 0 0 6px 0;"><strong>How to sign in to our supplier portal</strong></p>
+	<p style="margin: 0 0 6px 0;">Your login is your email address{% for s in suppliers %}{% if s.supplier == supplier and s.email_id %}: <strong>{{ s.email_id }}</strong>{% endif %}{% endfor %}.</p>
+	{% if "/update-password" in pw_href %}
+	<p style="margin: 0 0 8px 0;">First time on our portal? Set your password first. The link works once and expires in 3 days.</p>
+	<p style="margin: 0 0 10px 0;"><a href="{{ pw_href }}" class="btn" target="_blank" style="display: inline-block; padding: 8px 14px; background-color: #171717; border-radius: 6px; color: #ffffff; text-decoration: none; font-weight: 500;">Set your password</a></p>
+	{% endif %}
+	<ul style="margin: 0; padding-left: 18px;">
+		{% if pw_href and "/update-password" not in pw_href %}<li style="margin-bottom: 4px;">New to the portal? We have also sent you a separate welcome email. Click <strong>Complete registration</strong> in it to set your password. That link is valid for 3 days.</li>{% endif %}
+		<li style="margin-bottom: 4px;">No password needed: on the sign-in page click <strong>Login with Email Link</strong>, enter your email address and open the sign-in link we email you.</li>
+		<li>Forgot your password, or has your link expired? Click <strong>Forgot Password?</strong> on the sign-in page.</li>
+	</ul>
+	<p style="margin: 8px 0 0 0;"><a href="{{ frappe.utils.get_url() }}/login" target="_blank">Go to the sign-in page</a></p>
+</div>
+
+{% if terms %}<p><strong>Terms</strong><br>{{ terms }}</p>{% endif %}
+
+<p>Regards,<br>{{ user_fullname }}</p>

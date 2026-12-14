@@ -198,14 +198,14 @@ ERPNext's *Purchase Orders* and *Purchase Invoices* menu items can stay enabled:
 ### 3. Email
 
 - **Email Account:** set up an outgoing account. To send RFQs from one shared address instead of each buyer's own, set *Buying Settings → Fixed Email*.
-- **Email Template:** create an RFQ invitation template and select it on the RFQ. Useful variables:
+- **Email Template:** create an RFQ invitation template and make it the RFQ's default (*Customize Form → Request for Quotation*: **Email Template** default = your template, **Subject** default blank so the template's subject is used, and **Send Document Print** default ticked for the PDF). ERPNext copies the template into the RFQ's message when the RFQ is saved. A ready-made template is in [`docs/rfq_email_template.html`](docs/rfq_email_template.html): paste it into an Email Template with **Use HTML** ticked. It adds a "Submit your quotation" button, a "Set your password" button for first-time suppliers, and sign-in help. Useful variables:
 
 | Variable | Contains |
 |---|---|
 | `{{ supplier_name }}` | Supplier name |
 | `{{ name }}` | RFQ number |
 | `{{ portal_link }}` | Button linking to the RFQ on the portal |
-| `{{ update_password_link }}` | "Set password" link for new users |
+| `{{ update_password_link }}` | `<a>` tag with the supplier's set-password link (only for users who have never signed in; see *Supplier access*) |
 | `{{ items }}` | Requested items (loop over rows) |
 | `{{ terms }}` | Purchasing terms |
 | `{{ company }}` | Buying company |
@@ -223,6 +223,18 @@ While the portal is enabled, the app makes sure every **Website User** linked to
 
 Desk (System) users and disabled users are never changed.
 
+**One onboarding email.** In standard ERPNext a new supplier gets two emails: the RFQ (whose "Set Password" link only opens the forgot-password form) and a separate, generic "Welcome to <site>" email with the real set-password link, which suppliers tend to miss. While the portal is enabled the app sends only the RFQ email, and gives it a real set-password link (`update_password_link`) for every supplier user who has never signed in, new or existing. After setting a password the supplier lands on that RFQ. The link works once and expires after *System Settings → Reset Password Link Expiry Duration*; each new RFQ email replaces the previous link. Users who have signed in before get no link. Desk users and users belonging to another party never get one. Suppliers can always use **Login with Email Link** (*System Settings → Login with Email Link*) or **Forgot Password?** instead.
+
+**Opening a supplier link.** While the portal is enabled, ERPNext's RFQ and quotation routes also handle everyone who is not a portal supplier:
+
+| Who opens the link | What happens |
+|---|---|
+| Signed out | Login page, then back to the same page (query string kept) |
+| Desk user, e.g. purchasing checking an email | The same RFQ or quotation in the desk |
+| Portal supplier, RFQ not sent to their company | Explanation and a link to their own RFQs (HTTP 403) |
+| Portal supplier, RFQ still a draft | "Not open yet" explanation (HTTP 403) |
+| Portal supplier, link made out to another supplier | Their own copy, if their company was invited too |
+
 ## How it works
 
 ```
@@ -239,7 +251,8 @@ Submit SQ → compare → PO                                             (standa
 Cancel / delete SQ ────────────────────────────────────────────────▶ Response re-opened for the supplier
 ```
 
-- **Pages.** The app registers a `page_renderer` hook. When the portal is enabled and the visitor is a portal supplier, ERPNext's `/rfq` and `/supplier-quotations` routes (and their `/<name>` pages) are served by the app's pages, and `/purchase-orders` and `/purchase-invoices` answer "page not found". An `update_website_context` hook removes those two from the supplier's menu. Everyone else (purchasing staff, guests, sites with the portal off) gets ERPNext's standard pages. Links in ERPNext's RFQ emails keep working unchanged.
+- **Pages.** The app registers a `page_renderer` hook. When the portal is enabled and the visitor is a portal supplier, ERPNext's `/rfq` and `/supplier-quotations` routes (and their `/<name>` pages) are served by the app's pages, and `/purchase-orders` and `/purchase-invoices` answer "page not found". An `update_website_context` hook removes those two from the supplier's menu. Signed-out visitors to the RFQ and quotation routes are sent to the login page and desk users to the desk (see *Supplier access*). Everyone else, and every site with the portal off, gets ERPNext's standard pages. Links in ERPNext's RFQ emails keep working unchanged.
+- **Onboarding.** `override_doctype_class` subclasses ERPNext's Request for Quotation (`supplier_portal/onboarding.py`) to put the set-password link in the RFQ email, and a User `before_insert` hook stops Frappe's separate welcome email for users the RFQ creates.
 - **Closing.** An RFQ stops accepting quotes at the closing time on its Required Date, or as soon as purchasing ticks **Close Supplier Responses** on the RFQ. Suppliers can still view a closed RFQ.
 - **Partial quotes.** A removed item (no quantity) is not quoted. At least one item must be quoted, and each quoted item needs a price.
 - **Concurrency.**
@@ -287,7 +300,7 @@ Supplier Quotations are built with ERPNext's own RFQ helpers (`add_items`, `vali
   - that supplier is **invited** on the RFQ;
   - the RFQ is **submitted**.
 - Write endpoints also check that the RFQ is still open.
-- The `?supplier=` URL parameter is checked against the user's own suppliers. Changing it to another supplier returns *Not Permitted*.
+- The `?supplier=` URL parameter is checked against the user's own suppliers. Changing it to another supplier opens the user's own copy if their company was invited, and is refused otherwise.
 - Prices, quantities and totals are re-validated and re-calculated on the server. Browser values are never trusted. Item, UOM and warehouse always come from the RFQ row.
 - Suppliers get no Desk access and no read access to Items, Accounts or other suppliers' quotations. The two lookups that need more access, building the quotation and fetching the daily exchange rate, run in a short system context after the supplier has been authorized.
 - ERPNext's one-click "Make Quotation" endpoint is refused for portal suppliers, so the deadline, review and partial-quote rules cannot be bypassed.
@@ -349,7 +362,8 @@ upande_procurement/
 │   ├── attachments.py            # the supplier's quotation PDF
 │   ├── notify.py                 # email to purchasing on submission
 │   ├── access.py                 # Supplier role and portal landing for portal users
-│   ├── renderer.py               # serves the portal pages on ERPNext's routes
+│   ├── renderer.py               # serves the portal pages on ERPNext's routes; login/desk redirects, refusals
+│   ├── onboarding.py             # set-password link in the RFQ email, no separate welcome email
 │   ├── utils.py                  # settings, portal-supplier checks, system context
 │   ├── doctype/                  # Supplier Portal Settings, Supplier RFQ Response/Activity
 │   └── report/supplier_quotation_comparison_view/  # the comparison grid, ticks and editable qty
@@ -361,6 +375,8 @@ upande_procurement/
 │   ├── includes/supplier_portal/ # rows, form, JS and CSS
 │   └── includes/purchasing/      # comparison snapshot attached to purchase orders
 └── tests/                        # test_supplier_portal.py, test_quotation_comparison.py
+docs/
+└── rfq_email_template.html       # ready-made RFQ email template (Email Template, Use HTML)
 ```
 
 ## Roadmap

@@ -11,17 +11,22 @@ run on a client site before the portal is enabled:
 
 import base64
 import json
+from types import SimpleNamespace
 from unittest.mock import patch
+from urllib.parse import parse_qs, urlsplit
 
 import frappe
 from frappe.tests import IntegrationTestCase
-from frappe.utils import add_days, nowdate
+from frappe.utils import add_days, get_url_to_form, get_url_to_list, nowdate
+from werkzeug.test import EnvironBuilder
+from werkzeug.wrappers import Request
 
 from upande_procurement.supplier_portal import (
 	access,
 	api,
 	attachments,
 	documents,
+	onboarding,
 	printing,
 	quotation,
 	renderer,
@@ -216,6 +221,202 @@ class TestSupplierPortal(IntegrationTestCase):
 		self.set_portal(enabled=0)
 		frappe.set_user(self.user)
 		self.assertIsNone(portal_page_for("Request for Quotation"))
+
+	def guest_visit(self, path, query=b"", doctype=None):
+		"""Resolve a page as a signed-out visitor; returns the renderer and its response."""
+		frappe.set_user("Guest")
+		if doctype:
+			frappe.form_dict.doctype = doctype
+		request = SimpleNamespace(path=path, query_string=query)
+		try:
+			with patch.object(frappe.local, "request", request, create=True):
+				page = renderer.SupplierPortalPage(path.strip("/").split("/")[0] if not doctype else "rfq")
+				response = page.render() if page.redirect_to else None
+		finally:
+			frappe.form_dict.pop("doctype", None)
+			frappe.flags.redirect_location = None
+		return page, response
+
+	def test_signed_out_rfq_link_goes_to_login_and_back(self):
+		path = f"/rfq/{self.rfq.name}"
+		page, response = self.guest_visit(
+			path, f"supplier={self.supplier}".encode(), doctype="Request for Quotation"
+		)
+		self.assertTrue(page.can_render())
+		self.assertEqual(response.status_code, 302)
+		location = response.headers["Location"]
+		self.assertTrue(location.startswith("/login?redirect-to="))
+		self.assertEqual(
+			parse_qs(urlsplit(location).query)["redirect-to"], [f"{path}?supplier={self.supplier}"]
+		)
+
+	def test_signed_out_list_pages_go_to_login(self):
+		frappe.set_user("Guest")
+		with patch.object(
+			frappe.local, "request", SimpleNamespace(path="/rfq", query_string=b""), create=True
+		):
+			self.assertEqual(
+				renderer.login_redirect_for("Request for Quotation"), "/login?redirect-to=%2Frfq"
+			)
+		with patch.object(
+			frappe.local,
+			"request",
+			SimpleNamespace(path="/supplier-quotations", query_string=b""),
+			create=True,
+		):
+			self.assertEqual(
+				renderer.login_redirect_for("Supplier Quotation"), "/login?redirect-to=%2Fsupplier-quotations"
+			)
+
+	def test_no_login_redirect_for_closed_pages_signed_in_users_or_disabled_portal(self):
+		request = SimpleNamespace(path="/purchase-orders", query_string=b"")
+		with patch.object(frappe.local, "request", request, create=True):
+			frappe.set_user("Guest")
+			self.assertIsNone(renderer.login_redirect_for("Purchase Order"))
+			self.assertIsNone(renderer.login_redirect_for("not-a-portal-page"))
+			frappe.set_user(self.user)
+			self.assertIsNone(renderer.login_redirect_for("Request for Quotation"))
+			frappe.set_user("Administrator")
+			self.set_portal(enabled=0)
+			frappe.set_user("Guest")
+			self.assertIsNone(renderer.login_redirect_for("Request for Quotation"))
+		frappe.set_user("Administrator")
+		page = renderer.SupplierPortalPage("Request for Quotation")
+		self.assertNotIn("/login", page.redirect_to or "")
+
+	def test_desk_user_opening_a_supplier_link_goes_to_the_desk(self):
+		frappe.set_user("Administrator")
+		frappe.form_dict.update({"doctype": "Request for Quotation", "name": self.rfq.name})
+		try:
+			url = renderer.desk_redirect_for("rfq")
+		finally:
+			frappe.form_dict.pop("doctype", None)
+			frappe.form_dict.pop("name", None)
+		self.assertEqual(url, get_url_to_form("Request for Quotation", self.rfq.name))
+		self.assertEqual(
+			renderer.desk_redirect_for("Supplier Quotation"), get_url_to_list("Supplier Quotation")
+		)
+		self.assertIsNone(renderer.desk_redirect_for("Purchase Order"))
+		frappe.set_user(self.user)
+		self.assertIsNone(renderer.desk_redirect_for("Request for Quotation"))
+
+	def open_rfq_page(self, name, supplier=None):
+		from upande_procurement.templates.pages.supplier_portal import rfq as rfq_page
+
+		frappe.flags.supplier_portal_page = "supplier_portal/rfq"
+		frappe.form_dict.update({"name": name, "supplier": supplier})
+		try:
+			context = frappe._dict()
+			rfq_page.get_context(context)
+			return context
+		finally:
+			frappe.flags.supplier_portal_page = None
+			frappe.form_dict.pop("name", None)
+			frappe.form_dict.pop("supplier", None)
+
+	def test_supplier_is_told_why_an_rfq_is_refused(self):
+		frappe.set_user(self.uninvited_user)
+		with self.assertRaises(renderer.PortalRefusal) as refused:
+			self.open_rfq_page(self.rfq.name, self.supplier)
+		self.assertIn("another company", refused.exception.title)
+		self.assertIn(self.rfq.name, refused.exception.message)
+
+		frappe.set_user("Administrator")
+		draft = frappe.copy_doc(self.rfq)
+		draft.docstatus = 0  # copy_doc keeps the source's docstatus
+		draft.insert()
+		frappe.set_user(self.user)
+		with self.assertRaises(renderer.PortalRefusal) as refused:
+			self.open_rfq_page(draft.name)
+		self.assertIn("not open yet", refused.exception.title)
+
+	def test_link_made_out_to_another_supplier_opens_own_copy(self):
+		frappe.set_user(self.user)
+		context = self.open_rfq_page(self.rfq.name, self.other_supplier)
+		self.assertEqual(context.doc.supplier, self.supplier)
+
+	def test_refusal_renders_an_explanation_not_a_login_button(self):
+		frappe.set_user(self.user)
+		refusal = renderer.PortalRefusal("Title <b>", "Message <script>")
+		request = Request(EnvironBuilder(path="/rfq/x", headers={"Host": "localhost"}).get_environ())
+		with patch.object(frappe.local, "request", request, create=True):
+			response = renderer.render_refusal(refusal)
+		html = response.get_data(as_text=True)
+		self.assertEqual(response.status_code, 403)
+		self.assertIn("Your requests for quotation", html)
+		self.assertIn("Message &lt;script&gt;", html)
+		self.assertNotIn("<script>alert", html)
+
+	# ---------------------------------------------------- onboarding (one email)
+
+	def new_rfq_supplier(self, email):
+		group = frappe.db.get_value("Supplier Group", {"is_group": 0}) or frappe.db.get_value(
+			"Supplier Group", {}
+		)
+		return frappe.get_doc(
+			{
+				"doctype": "Supplier",
+				"supplier_name": f"{PREFIX} New {email}",
+				"supplier_group": group,
+				"default_currency": self.company_currency,
+			}
+		).insert(ignore_mandatory=True)
+
+	def send_rfq(self, rows):
+		"""Submit an RFQ that emails `rows`; returns {email: update_password_link} as built."""
+		sent = {}
+
+		def capture(doc, data, update_password_link, rfq_link, preview=False):
+			sent[data.email_id] = update_password_link
+
+		rfq = frappe.copy_doc(self.rfq)
+		rfq.docstatus = 0  # copy_doc keeps the source's docstatus
+		rfq.suppliers = []
+		for supplier, email in rows:
+			rfq.append("suppliers", {"supplier": supplier, "email_id": email, "send_email": 1})
+		rfq.send_document_print = 0
+		with patch.object(onboarding.RequestforQuotation, "supplier_rfq_mail", capture):
+			rfq.insert()
+			rfq.submit()
+		return rfq, sent
+
+	def test_new_supplier_gets_set_password_link_in_rfq_email_and_no_welcome_email(self):
+		supplier = self.new_rfq_supplier("1")
+		email = "up-portal-new-1@example.com"
+		with patch("frappe.core.doctype.user.user.User.send_welcome_mail_to_user") as welcome:
+			rfq, sent = self.send_rfq([(supplier.name, email)])
+		welcome.assert_not_called()
+		self.assertIn("/update-password?key=", sent[email])
+		user = frappe.get_doc("User", email)
+		self.assertEqual(user.send_welcome_email, 0)
+		self.assertEqual(user.user_type, "Website User")
+		self.assertTrue(user.redirect_url.endswith(f"/rfq/{rfq.name}"))
+		self.assertIn(email, {row.user for row in frappe.get_doc("Supplier", supplier.name).portal_users})
+
+	def test_supplier_who_never_signed_in_gets_a_fresh_link_on_the_next_rfq(self):
+		rfq, sent = self.send_rfq([(self.supplier, self.user)])
+		self.assertIn("/update-password?key=", sent[self.user])
+		self.assertTrue(frappe.db.get_value("User", self.user, "redirect_url").endswith(f"/rfq/{rfq.name}"))
+
+	def test_no_link_for_signed_in_suppliers_or_desk_users(self):
+		frappe.db.set_value("User", self.user, "last_login", frappe.utils.now())
+		_rfq, sent = self.send_rfq([(self.supplier, self.user)])
+		self.assertFalse(sent[self.user])
+		desk = "up-portal-desk@example.com"
+		frappe.get_doc(
+			{"doctype": "User", "email": desk, "first_name": "Desk", "send_welcome_email": 0}
+		).insert().add_roles("Purchase User")
+		self.assertEqual(frappe.db.get_value("User", desk, "user_type"), "System User")
+		self.assertEqual(onboarding.set_password_link(desk, self.supplier, "/rfq/x"), "")
+
+	def test_portal_disabled_keeps_erpnext_onboarding(self):
+		self.set_portal(enabled=0)
+		supplier = self.new_rfq_supplier("2")
+		email = "up-portal-new-2@example.com"
+		with patch("frappe.core.doctype.user.user.User.send_welcome_mail_to_user") as welcome:
+			_rfq, sent = self.send_rfq([(supplier.name, email)])
+		welcome.assert_called_once()
+		self.assertTrue(sent[email].endswith("/login#forgot"))
 
 	# ----------------------------------------------------------- quote flow
 

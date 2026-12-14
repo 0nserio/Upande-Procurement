@@ -41,9 +41,17 @@ has_website_permission = {
 	for doctype in ("Purchase Order", "Purchase Invoice", "Supplier Quotation")
 }
 
+# The RFQ email carries the new supplier's set-password link (see supplier_portal/onboarding.py).
+override_doctype_class = {
+	"Request for Quotation": "upande_procurement.supplier_portal.onboarding.RequestforQuotation",
+}
+
 doc_events = {
 	"Supplier": {
 		"on_update": "upande_procurement.supplier_portal.access.sync_supplier",
+	},
+	"User": {
+		"before_insert": "upande_procurement.supplier_portal.onboarding.skip_welcome_email",
 	},
 	"Supplier Quotation": {
 		"on_cancel": "upande_procurement.supplier_portal.quotation.on_quotation_cancel",
