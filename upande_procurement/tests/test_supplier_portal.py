@@ -362,7 +362,7 @@ class TestSupplierPortal(IntegrationTestCase):
 			}
 		).insert(ignore_mandatory=True)
 
-	def send_rfq(self, rows):
+	def send_rfq(self, rows, message="Please quote. {{ update_password_link }}"):
 		"""Submit an RFQ that emails `rows`; returns {email: update_password_link} as built."""
 		sent = {}
 
@@ -375,6 +375,9 @@ class TestSupplierPortal(IntegrationTestCase):
 		for supplier, email in rows:
 			rfq.append("suppliers", {"supplier": supplier, "email_id": email, "send_email": 1})
 		rfq.send_document_print = 0
+		rfq.email_template = ""  # None would pick up a site's default RFQ template
+		rfq.use_html = 0
+		rfq.message_for_supplier = message
 		with patch.object(onboarding.RequestforQuotation, "supplier_rfq_mail", capture):
 			rfq.insert()
 			rfq.submit()
@@ -408,6 +411,22 @@ class TestSupplierPortal(IntegrationTestCase):
 		).insert().add_roles("Purchase User")
 		self.assertEqual(frappe.db.get_value("User", desk, "user_type"), "System User")
 		self.assertEqual(onboarding.set_password_link(desk, self.supplier, "/rfq/x"), "")
+
+	def test_message_without_the_link_keeps_erpnext_onboarding(self):
+		"""ERPNext's one-line default, or a template that only mentions the link, must not
+		swallow the welcome email or replace a link the supplier already has."""
+		supplier = self.new_rfq_supplier("3")
+		email = "up-portal-new-3@example.com"
+		with patch("frappe.core.doctype.user.user.User.send_welcome_mail_to_user") as welcome:
+			_rfq, sent = self.send_rfq([(supplier.name, email)], message="Please quote.")
+		welcome.assert_called_once()
+		self.assertTrue(sent[email].endswith("/login#forgot"))
+
+		key = frappe.db.get_value("User", self.user, "reset_password_key")
+		mentions_only = "{% if update_password_link %}Check your welcome email.{% endif %}"
+		_rfq, sent = self.send_rfq([(self.supplier, self.user)], message=mentions_only)
+		self.assertFalse(sent[self.user])
+		self.assertEqual(frappe.db.get_value("User", self.user, "reset_password_key"), key)
 
 	def test_portal_disabled_keeps_erpnext_onboarding(self):
 		self.set_portal(enabled=0)
